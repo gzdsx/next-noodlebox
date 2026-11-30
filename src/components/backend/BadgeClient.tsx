@@ -248,7 +248,7 @@ const BadgeClient = ({onSelect}: { onSelect?: (badges: BadgeType[]) => void }) =
                     </div>
                     <Pagination
                         total={total}
-                        pageSize={20}
+                        pageSize={10}
                         showSizeChanger={false}
                         showTotal={(total) => tc('totalRecords', {total})}
                         onChange={(page, pageSize) => {
