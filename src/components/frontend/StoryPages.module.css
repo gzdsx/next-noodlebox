@@ -1,0 +1,246 @@
+/* 品牌故事、门店回忆和说明类页面的排版与响应式样式。 */
+.paper {
+  --paper: #fff8e9;
+  --ink: #20150f;
+  --yellow: #ffda47;
+  --red: #c32314;
+  --hairline: #30190730;
+  --display: Anton, Impact, 'Arial Narrow', sans-serif;
+  width: 100%;
+  min-height: calc(70vh - var(--nbf-head, 82px));
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 16px/1.53 DM, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+.wrap {width: min(88%, 1460px); margin-inline: auto; padding-block: clamp(32px, 4vw, 72px) clamp(50px, 6vw, 90px)}
+.paper :is(a,button) {color: inherit; text-decoration: none; cursor: pointer; touch-action: manipulation}
+.paper :is(a,button):focus-visible {outline: 3px solid #08788b; outline-offset: 4px}
+.paper img {display: block; max-width: 100%}
+.paper svg {flex: none}
+.paper :is(h1,h2,h3,p) {margin: 0}
+.paper :is(h1,h2) {
+  font: 400 clamp(38px, 4.7vw, 78px)/1.07 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -.019em;
+  text-wrap: balance;
+}
+.paper h1 {display: flex; align-items: flex-start; transform: skew(-5deg); gap: .21em}
+.star {width: .66em; height: .66em; color: var(--red); flex: none; margin-top: .025em}
+.heading, .inlineLink, .cta, .location, .phone, .caption, .pager, .pager a, .pager span {display: flex; align-items: center}
+/* 各故事页使用一致的标题层级。 */
+.heading {justify-content: space-between; gap: 14px; margin-bottom: clamp(24px, 2.6vw, 36px)}
+.inlineLink {display: inline-flex; gap: 7px; padding-block: 4px; font-size: 16px; font-weight: 850; border-bottom: 2px solid currentColor; line-height: 1.28; white-space: nowrap}
+.inlineLink:hover {color: var(--red)}
+.eyebrow {color: var(--red); font-size: 13px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase}
+.paper .cta {
+  display: inline-flex;
+  justify-content: center;
+  align-self: flex-start;
+  border: 2px solid var(--ink);
+  border-radius: 40px;
+  min-height: 53px;
+  padding: 12px 24px;
+  gap: 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 900;
+  box-shadow: 3px 4px 0 var(--ink);
+}
+.cta:hover {background: #ffe479; transform: translateY(-2px)}
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--paper);
+  background: #191310;
+  border-radius: 26px;
+  overflow: hidden;
+}
+.cover {position: relative; min-height: 100%; isolation: isolate; overflow: hidden; background: #251308}
+.cover img {position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover}
+.splitText {padding: clamp(32px, 4.1vw, 68px)}
+.splitText .eyebrow {color: var(--yellow); margin-bottom: 19px}
+.paper .splitText h2 {font-size: clamp(37px, 4.2vw, 71px); text-wrap: initial; line-height: 1.09}
+.splitText h2 span {display:block; color: var(--yellow)}
+.splitText p, .origin p {margin-block: 20px 24px; font-size: clamp(16px,1.22vw,19px); line-height: 1.6}
+.splitText p {color: #fff0d9}
+.splitText .cta {border-color: var(--yellow); box-shadow: none}
+.origin {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  align-items: center;
+  gap: 6%;
+  margin: clamp(50px, 6vw, 98px) 0;
+  scroll-margin-top: calc(var(--nbf-head) + 22px);
+}
+.origin h2, .teamBlock h2 {font-size: clamp(34px,3.8vw,60px)}
+.origin img {width: 100%; height: auto; border-radius: 20px}
+.teamBlock {border-top: 1px solid var(--hairline); padding-top: clamp(34px,4.2vw,72px)}
+.team, .memory {display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(14px,1.5vw,25px)}
+.team {margin-top: 34px}
+.team>div {text-align: center; padding-inline: 5%; min-width:0}
+/* 团队内容采用独立布局。 */
+.team img {
+  width: min(112px, 86%); height: auto; aspect-ratio: 1; object-fit: cover;
+  margin-inline: auto; border-radius: 50%; background: #e6d3b6;
+  box-shadow:0 0 0 4px var(--paper), 0 0 0 5px #a242294f;
+}
+/* 回忆照片保留统一的展示比例和间距。 */
+.memory img {width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px}
+.team h3 {font-weight: 900; font-size: clamp(20px,1.7vw,28px); line-height: 1.15; margin: 18px 0 5px}
+.team .eyebrow {font-size: 12px; letter-spacing: .1em}
+.team p {margin: 11px auto 0; max-width: 34ch; font-size: 15px; color: #564332}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(92vw,510px);
+  max-height: 88vh;
+  max-height: 88dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: var(--ink);
+  background: var(--paper);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {background: #12080bd9}
+.dialog img {width: 100%; height: auto}
+.dialog .close {display:grid; place-items:center; position:absolute; right:14px; top:14px; width:42px; height:42px; color:var(--ink); background:var(--paper); border:2px solid var(--ink); border-radius:50%}
+.dialog .close:hover {background:var(--yellow)}
+.shop {padding:clamp(20px, 4vw, 36px)}
+.shop h2 {font-size:clamp(38px,6vw,55px); margin:8px 0 15px}
+.shop address {font-style:normal}
+.shop address a {text-decoration:underline; font-weight:800}
+.shop dl {margin-block:18px}
+.shop dl>div {display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 12px; border-top:1px solid var(--hairline); padding:8px 0}
+.shop dt {font-weight:800}
+.shop dd {margin:0; font-variant-numeric:tabular-nums}
+.location {justify-content:space-between; gap:18px; flex-wrap:wrap}
+.memory button {
+  position: relative; display: block; min-width: 0; width: 100%; aspect-ratio: 1;
+  background: #e9d8bd; border: 0; border-radius: 18px; padding: 0; overflow: hidden;
+  isolation: isolate;
+}
+.memory img {height: 100%; border-radius: 0}
+.expand {
+  position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center;
+  width: 38px; height: 38px; color: var(--ink); background: var(--yellow); border-radius: 50%;
+  border: 2px solid currentColor; visibility: hidden;
+}
+.memory button:focus-visible .expand {visibility: visible}
+@media (hover:hover) {
+  .memory button:hover .expand {visibility: visible}
+  .memory button:hover {z-index: 1}
+}
+/* 按设备交互能力处理悬停效果。 */
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .memory button, .memory img, .inlineLink, .cta {transition: transform .2s ease-out, background-color .18s, color .18s}
+  .memory button:hover {transform: rotate(-1.6deg)}
+  .memory button:hover img {transform: scale(1.055)}
+}
+.pager {gap: 5px; justify-content: center; margin-top: 38px; flex-wrap: wrap}
+.pager a, .pager span {min-width: 44px; height: 44px; padding-inline: 5px; border-radius: 50%; justify-content: center; font-weight: 850}
+.pager span {min-width: 18px}
+.pager a[aria-current] {background: var(--ink); color: var(--paper)}
+.pager a:hover {background: var(--yellow); color: var(--ink)}
+.empty {max-width: 40em; padding: 16px 0 42px; line-height: 1.65}
+.empty a {color: var(--red); text-decoration: underline; font-weight: 800}
+.caption {position: absolute; bottom: 15px; bottom: max(15px, env(safe-area-inset-bottom)); gap: 12px; border-radius: 40px; background: #191310f2; color: #fff8e9; padding: 8px 18px; font: 800 15px/1.35 DM,Arial,sans-serif; margin-inline: auto; width: fit-content; left: 0; right: 0; font-variant-numeric: tabular-nums; pointer-events: none}
+.caption b {color:#ffdc60}
+@media(max-width:1190px) {
+  .wrap {width:91%}
+  .team {gap:24px 16px}
+}
+@media(max-width:960px) {
+  .team {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .team>div {padding-inline: 0}
+  .memory {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .split {grid-template-columns:40% 60%}
+  .origin {grid-template-columns:1fr; gap:26px}
+}
+/* 小屏重新安排文字和图片的阅读顺序。 */
+@media(max-width:760px) {
+  .wrap {width:91%; padding-top:28px}
+  .heading {margin-bottom:20px; gap:10px}
+  .heading h1 {white-space:nowrap}
+  .heading h1 {font-size:clamp(29px,8.35vw,49px)}
+  .inlineLink {font-size:14px; gap:4px}
+  .inlineLink svg {width:17px}
+  .split {display:block; border-radius:20px}
+  .cover {min-height:0; aspect-ratio:1.75}
+  .splitText {padding:clamp(21px,5.6vw,36px)}
+  .splitText .eyebrow {font-size:11px; margin-bottom:13px}
+  .paper .splitText h2 {font-size:clamp(31px,8.5vw,47px)}
+  .splitText p,.origin p {font-size:15px; line-height:1.55; margin:15px 0 21px}
+  .team, .memory {grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 14px}
+  .memory {gap:13px}
+  .memory button {border-radius:14px}
+  .team img {width:min(94px,82%)}
+  .team {row-gap:32px}
+  .team h3 {margin-top:13px; font-size:clamp(17px,4.35vw,21px)}
+  .team p {font-size:14px}
+  .team .eyebrow {font-size:11px}
+  .pager {gap:2px; margin-top:26px}
+  .pager a, .pager span {min-width:36px; height:40px; font-size:14px}
+  .pager span {min-width:14px; padding:0}
+  .paper .cta {font-size:15px; padding:10px 19px; min-height:48px}
+}
+@media(max-width:370px) {
+  .heading h1 {font-size:clamp(22px,7.95vw,28px)}
+  .inlineLink {font-size:13px}
+  .pager a {min-width:33px; height:36px}
+  .pager span {min-width:10px}
+}
+/* 说明类长文独立设置正文宽度和层级。 */
+.docs {display:grid; grid-template-columns:minmax(0,2.4fr) minmax(0,1fr); gap:7%}
+.docs .heading {margin-block:17px 22px}
+.phone {
+  gap:15px; padding:17px 20px; font-size:clamp(16px,1.3vw,20px); font-weight:800;
+  line-height:1.35; border-radius:16px; background:var(--yellow);
+}
+.paper .phone a, .paper .helpCall {white-space:nowrap; text-decoration:underline; text-underline-offset:3px}
+.banner {width:100%; aspect-ratio:4; height:auto; object-fit:cover; margin:23px 0; border-radius:16px}
+.docs p {margin-block:17px; line-height:1.7; max-width:76ch}
+.more {min-width:0}
+.more nav {display:grid; align-content:start; gap:9px}
+.docs .more h2, .docs .subheading {font:400 clamp(26px,2.15vw,36px)/1.15 var(--display); padding-bottom:8px; text-transform:uppercase}
+.more a {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:12px 0; font-weight:720; border-top:1px solid var(--hairline);
+  overflow-wrap:anywhere; line-height:1.45;
+}
+.more a[aria-current], .more a:hover {color:var(--red)}
+.more svg {height:17px; width:17px}
+.icons {
+  display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:16px 8px; padding-block:12px 16px;
+  margin:0; list-style:none;
+}
+.icons li {display:grid; justify-items:center; text-align:center; gap:8px; font-weight:800; font-size:clamp(12px,1vw,15px)}
+.icons img {width:40px; height:41px; object-fit:cover; object-position:top center}
+.reference {padding-block:18px; border-block:1px solid var(--hairline); margin-block:20px 34px}
+.reference p {margin:0; font-weight:800}
+.reference a {color:var(--wine,#872438); font-weight:800; text-decoration:underline; text-underline-offset:3px; display:inline-block; margin-top:6px}
+.docs .entry {margin:0; padding-block:19px; border-bottom:1px solid var(--hairline)}
+.entry h3 {font-weight:900; font-size:21px; line-height:1.2}
+.entry p {margin:7px 0 0}
+.heat {display:flex; align-items:center; gap:17px; margin-block:19px 0}
+.heat img {width:48px; height:48px; object-fit:contain}
+.docs .helpCall {display:inline-flex; align-items:center; gap:8px; font-weight:800; color:var(--red)}
+@media(max-width:1100px) {
+  .docs {gap:5%}
+  .icons {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+/* 手机阅读时缩短内边距，避免正文区域过窄。 */
+@media(max-width:760px) {
+  .docs {display:block}
+  .more {margin-top:42px}
+  .docs h1 {font-size:clamp(37px,9vw,54px)}
+  .docs .heading {margin:13px 0 16px}
+  .docs p {font-size:15px;line-height:1.62}
+  .banner {margin:17px 0; aspect-ratio:3}
+  .phone {padding:15px; gap:12px; font-size:16px}
+  .icons {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .more nav {gap:4px}
+}

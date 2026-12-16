@@ -1,0 +1,85 @@
+/* 全站导航、积分徽标、抽奖入口和手机底部栏样式。 */
+.nbf-shell{--nbf-head:82px;--nbf-paper:#fff8e9;--nbf-ink:#29190f;--nbf-gold:#ffda80;background:#241315}
+.nbf-main{min-height:70vh;padding-top:var(--nbf-head);color:var(--nbf-ink);background:var(--nbf-paper)}
+.nbf-legacy{color:#fff7e6;background:linear-gradient(145deg,#441322,#28151a 45%,#221419);overflow-wrap:anywhere;display:flow-root}
+.nbf-legacy>.mt-24:first-child{margin-top:0}
+.nbf-legacy>div:first-child>.min-h-20:first-child,.nbf-legacy>div:first-child>.h-24:first-child{display:none}
+.nbf-legacy article.prose{color:#ffefdf;--tw-prose-body:#ffefdf;--tw-prose-headings:#fff8e9;--tw-prose-links:#ffda80;--tw-prose-bold:#fff8e9;--tw-prose-bullets:#ffda80}
+.nbf-legacy article.prose a{color:#ffda80;text-decoration:underline;text-underline-offset:.2em}
+.nbf-legacy .bg-\[\#67bfb9\]{background:#74132d}
+.nbf-legacy>div.relative .absolute h1{font:400 clamp(26px,5vw,68px)/1.08 'Anton',Impact,sans-serif;text-shadow:0 3px 14px #23030d;text-align:center;padding:0 5vw;text-wrap:balance}
+.nbf-legacy>div.relative>img{max-height:520px;min-height:190px;filter:brightness(.7)}
+.nbf-legacy img.absolute{border-radius:18px}
+.nbf-head,.nbf-foot,.nbf-pop,.nbf-dock{font:500 15px/1.35 'DM Sans',system-ui,sans-serif}
+.nbf-head :is(a,button),.nbf-dock :is(a,button),.nbf-foot a,.nbf-pop [role=menuitem]{cursor:pointer;touch-action:manipulation;text-decoration:none}
+.nbf-head :is(a,button):focus-visible,.nbf-foot a:focus-visible,.nbf-dock :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+/* 固定顶部导航，为页面内容保留相应空间。 */
+.nbf-head{position:fixed;inset:0 0 auto;z-index:42;height:var(--nbf-head);color:var(--nbf-paper);background:linear-gradient(104deg,#550919 0%,#831330 63%,#4c0918);box-shadow:0 1px 0 #f7c7648a,0 6px 19px #32121b12}
+.nbf-row,.nbf-nav,.nbf-actions,.nbf-nav>button,.nbf-icon,.nbf-cart,.nbf-lucky,.nbf-foot a,.nbf-signoff,.nbf-pop [role=menuitem]{display:flex;align-items:center}
+.nbf-row,.nbf-signoff,.nbf-columns{width:min(94%,1410px);margin-inline:auto}
+.nbf-row{height:100%;justify-content:space-between;gap:16px}
+.nbf-brand{width:clamp(173px,17vw,224px);min-width:0}
+.nbf-brand img,.nbf-logo{width:100%;height:auto;display:block}
+.nbf-nav{gap:clamp(15px,2.1vw,36px);font-size:clamp(14px,1.15vw,17px);font-weight:770;white-space:nowrap}
+.nbf-nav>button{gap:4px}
+.nbf-nav>*{padding-block:12px}
+.nbf-nav>*:hover,.nbf-nav>*[data-state=open],.nbf-foot a:hover{color:var(--nbf-gold)}
+.nbf-actions{gap:9px;flex-shrink:0}
+.nbf-icon{position:relative;justify-content:center;min-height:41px;width:41px;border-radius:50%;border:1px solid #fff3da54;background:#ffecd40c}
+.nbf-icon:hover,.nbf-icon[data-state=open]{background:#ffecd430}
+.nbf-icon[data-member=true]::after{content:'';position:absolute;right:1px;top:0;width:10px;height:10px;border-radius:100%;background:#ffdf80;border:2px solid #6f162b}
+.nbf-cart,.nbf-lucky{position:relative;justify-content:center;gap:6px;min-height:43px;padding:7px 16px;border:2px solid #38130b;border-radius:32px;background:linear-gradient(100deg,#ffe599,#ffbf5b);box-shadow:0 3px 0 #37120b;color:var(--nbf-ink);font-weight:880}
+/* 为积分徽标预留可伸缩宽度，适应多位数字。 */
+.nbf-lucky{padding:7px 13px 7px 47px;min-width:128px;border-radius:13px;border:1px solid #ffdf91;background:#3e0812;box-shadow:0 3px 0 #2e0710;font:400 18px/1.1 'Anton',Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em;color:#ffe5a0}
+.nbf-lucky .nb-lotto-art{width:50px;position:absolute;left:-5px;bottom:0;animation:nbf-float 3.2s ease-in-out infinite}
+.nbf-lucky .nb-lotto-flash{animation:nbf-spark 1.65s ease-in-out infinite alternate}
+.nbf-balance,.nbf-count{font:850 12px/1.2 'DM Sans',system-ui,sans-serif;letter-spacing:0;border-radius:18px;padding:3px 7px;white-space:nowrap;background:#451203;color:#fff4d8;font-variant-numeric:tabular-nums}
+.nbf-balance{position:absolute;top:-13px;right:-3px;text-transform:none;color:#301409;background:#ffde7a;border:1px solid #490d19;box-shadow:0 2px 3px #37110933}
+/* 桌面端默认隐藏手机底部菜单。 */
+.nbf-dock{display:none}
+.nbf-pop{z-index:95;min-width:200px;max-width:min(90vw,312px);max-height:min(65vh,var(--radix-dropdown-menu-content-available-height));overflow-y:auto;overscroll-behavior:contain;border-radius:18px;border:1px solid #e8cda5;background:#fff9ed;color:#2d1d0d;box-shadow:0 16px 38px #3309093d;padding:7px}
+.nbf-pop [role=menuitem]{padding:10px 12px;min-height:43px;font-weight:730;gap:10px;border-radius:11px;outline:none}
+.nbf-pop svg,.nbf-foot a svg{width:17px;height:17px;flex-shrink:0}
+.nbf-pop [role=menuitem][data-highlighted]{background:#ffe5ae;color:#571424}
+.nbf-pop [role=separator]{height:1px;margin:6px 10px;background:#d9bd9477}
+.nbf-pop>div:not([role]){padding:8px 12px;color:#8b2534;font-size:13px;font-weight:800;overflow-wrap:anywhere}
+.nbf-foot{padding-block:44px 24px;background:#1f1312;color:#fff7e5}
+.nbf-columns{display:grid;grid-template-columns:1.55fr 1fr 1fr .95fr;gap:24px}
+.nbf-foot .nbf-logo{width:180px;margin-bottom:12px}
+.nbf-foot h2{margin-bottom:13px;color:var(--nbf-gold);text-transform:uppercase;font:400 23px/1.1 'Anton',Impact,sans-serif}
+.nbf-foot address{font-style:normal;line-height:1.55;margin-bottom:10px}
+.nbf-foot a{gap:7px;min-height:33px;width:fit-content;overflow-wrap:anywhere}
+.nbf-foot a svg{width:15px;height:15px;color:var(--nbf-gold)}
+.nbf-signoff{justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #ffddb02d;margin-top:30px;padding-top:20px;font-size:13px;color:#ebd5c3}
+.nbf-signoff img{width:min(240px,95%);height:auto}
+@keyframes nbf-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px) rotate(4deg)}}
+@keyframes nbf-spark{from{opacity:.42}to{opacity:1}}
+/* 中等屏宽下收起主导航，留出品牌和操作按钮的位置。 */
+@media(max-width:1060px){.nbf-nav{display:none}.nbf-brand{width:200px}.nbf-columns{grid-template-columns:1.55fr 1fr 1fr 1fr}}
+/* 手机端启用底部导航，方便单手切换常用页面。 */
+@media(max-width:780px){
+    .nbf-shell{--nbf-head:63px}
+    .nbf-row{width:calc(100% - 24px);gap:10px}
+    .nbf-brand{width:min(45vw,184px)}
+    .nbf-actions{gap:6px}
+    .nbf-actions .nbf-lucky,.nbf-actions .nbf-cart{display:none}
+    .nbf-icon{width:39px;min-height:39px}
+    .nbf-dock{position:fixed;bottom:0;left:0;right:0;z-index:40;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;align-items:stretch;box-shadow:0 -4px 20px #41130013;border-top:1px solid #e6d3b9;background:#fffbf2;color:#361e10;padding-bottom:env(safe-area-inset-bottom)}
+    .nbf-dock a,.nbf-dock button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:62px;min-width:0;padding:5px 0 9px;border:none;background:none;box-shadow:none;border-radius:0;color:#3a261c;font:750 clamp(10px,2.69vw,12px)/1.15 'DM Sans',system-ui,sans-serif;white-space:nowrap;text-transform:none;letter-spacing:0}
+    .nbf-dock a>svg{width:22px;height:22px}
+    .nbf-dock a[aria-current],.nbf-dock .nbf-lucky{color:#9e1d32}
+    .nbf-dock .nb-lotto-art{bottom:23px;left:auto;width:45px}
+    .nbf-dock .nbf-balance{right:auto;top:-11px;z-index:1;padding:2px 5px;font-size:10px}
+    .nbf-dock .nbf-count{position:absolute;top:3px;left:calc(50% + 6px);padding:2px 5px;line-height:1.2;font-size:10px;background:#a41a31}
+    .nbf-foot{padding:33px 6px calc(88px + env(safe-area-inset-bottom))}
+    .nbf-columns{grid-template-columns:1.15fr 1fr;gap:20px 14px}
+    .nbf-foot h2{font-size:20px}
+    .nbf-foot a,.nbf-foot address{font-size:14px}
+    .nbf-foot a{min-height:38px}
+    .nbf-signoff{margin-top:20px}
+}
+@media(max-width:525px){.nbf-columns>div:first-child{grid-column:1/-1}.nbf-columns>div:last-child{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 16px}.nbf-columns>div:last-child h2{width:100%;margin-bottom:0}}
+/* 窄屏进一步缩减占用，避免按钮相互遮挡。 */
+@media(max-width:355px){.nbf-row{width:calc(100% - 16px);gap:5px}.nbf-icon{width:36px;min-height:36px}.nbf-actions{gap:4px}.nbf-dock .nbf-balance{font-size:9px}}
+/* 用户要求减少动态效果时停用相应装饰动画。 */
+@media(prefers-reduced-motion:reduce){.nbf-lucky .nb-lotto-art,.nbf-lucky .nb-lotto-flash{animation:none}}

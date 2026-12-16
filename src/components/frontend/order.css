@@ -1,0 +1,263 @@
+/* 购物车、结账及订单页面的商品明细、地址输入与手机验证样式。 */
+.nb-order, .nb-order-dialog {
+    --nb-paper: #fff8e9;
+    --nb-ink: #27170e;
+    --nb-wine: #731930;
+    --nb-yellow: #ffda31;
+    --nb-rule: #e4d3bb;
+    --nb-display: Anton, Impact, sans-serif;
+    color: var(--nb-ink);
+    font-family: DM, Arial, sans-serif;
+    line-height: 1.4;
+    font-weight: 500;
+    color-scheme: light;
+}
+.nb-order {
+    min-height: max(540px, calc(100svh - 120px));
+    padding: clamp(24px, 4vw, 58px) clamp(16px, 5vw, 76px) calc(76px + env(safe-area-inset-bottom));
+    background: radial-gradient(ellipse at 86% 0, #ffe09f70, transparent 48%), var(--nb-paper);
+}
+.nb-order-shell {max-width: 1240px; margin-inline: auto;}
+.nb-order button, .nb-order-dialog button {cursor: pointer;}
+.nb-order button:disabled, .nb-order-dialog button:disabled {cursor: default; opacity: .46;}
+.nb-order :is(a, button, input, select, textarea):focus-visible, .nb-order-dialog :focus-visible {outline: 3px solid #22867d; outline-offset: 3px;}
+.nb-order :is(button, a), .nb-order-dialog button {touch-action: manipulation; -webkit-tap-highlight-color: transparent;}
+.nb-order-head, .nb-order-head h1, .nb-order-clear, .nb-order-confirm, .nb-order-qty, .nb-order-actions, .nb-order-cta, .nb-order-back,
+.nb-order-ticket h2, .nb-order-costs div, .nb-order-note label, .nb-order-form > h3, .nb-order-reward {
+    display: flex; align-items: center; gap: .55rem;
+}
+.nb-order-head {justify-content: space-between; margin-bottom: clamp(16px, 2vw, 28px); flex-wrap: wrap;}
+.nb-order h1, .nb-order-result h2 {margin: 0; font: 400 clamp(38px, 5.3vw, 70px)/1.12 var(--nb-display); text-transform: uppercase; letter-spacing: -.02em;}
+.nb-order-head h1 span, .nb-order-ticket h2 span {
+    display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding-inline: .4em;
+    border-radius: 2em; background: var(--nb-yellow); font: 900 17px/1 DM, Arial, sans-serif; color: var(--nb-ink); margin-left: .35rem;
+}
+.nb-order-clear, .nb-order-confirm button, .nb-order-back {min-height: 44px; color: var(--nb-wine); font-weight: 800; font-size: 15px; text-decoration: none;}
+.nb-order-confirm button:last-child {color: #fff; background: var(--nb-wine); border-radius: 24px; padding-inline: 16px;}
+.nb-order-cols {display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(345px, 1fr); align-items: start; gap: clamp(20px, 2.4vw, 34px);}
+.nb-order-paper {min-width: 0; border: 1px solid var(--nb-rule); padding: 0 clamp(16px, 2.2vw, 32px) 25px; border-radius: 24px; background: #fffdf8; box-shadow: 0 6px 0 #75512009;}
+.nb-order ul {padding: 0; margin: 0; list-style: none;}
+.nb-order-item {display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: "pic text step cost bin"; align-items: center; gap: 14px; padding: 21px 0; border-bottom: 1px solid var(--nb-rule);}
+/* 统一商品缩略图尺寸，减少加载时的排版变化。 */
+.nb-order-photo {display: grid; place-items: center; width: clamp(72px, 6.5vw, 88px); aspect-ratio: 1; background: #7e1733; border-radius: 18px; color: #ffdaa1; overflow: hidden;}
+.nb-order-item > .nb-order-photo {grid-area: pic;}
+.nb-order-photo[data-look] {background: radial-gradient(100% 80% at 45% 60%,#cf1359,#52071d);}
+.nb-order-photo:is([data-look="wok"],[data-look="dan"],[data-look="ruby"],[data-look="duck"]) {background: radial-gradient(100% 80% at 45% 60%,#b03132,#370912);}
+.nb-order-photo:is([data-look="jade"],[data-look="teal"]) {background: radial-gradient(100% 80% at 45% 60%,#357f6e,#071f1c);}
+.nb-order-photo:is([data-look="rice"],[data-look="gold"],[data-look="munch"]) {background: radial-gradient(100% 80% at 45% 60%,#986138,#241608);}
+.nb-order-photo:is([data-look="kids"],[data-look="blue"]) {background: radial-gradient(100% 80% at 45% 60%,#3386cd,#111d48);}
+.nb-order-photo[data-look="plum"] {background: radial-gradient(100% 80% at 45% 60%,#9f4878,#2c0821);}
+.nb-order-photo img {width: 100%; height: 100%; object-fit: contain;}
+.nb-order-photo[data-look="photo"] img {object-fit: cover;}
+.nb-order-details {min-width: 0; overflow-wrap: anywhere;}
+.nb-order-item > .nb-order-details {grid-area: text;}
+.nb-order-details h3 {margin: 0; font-size: 17px; line-height: 1.2; font-weight: 900; letter-spacing: -.02em;}
+.nb-order-details p, .nb-order-item-price small {color: #695747; line-height: 1.4; font-size: 13px; margin: 5px 0 0;}
+.nb-order-reward {margin-top: 6px; color: var(--nb-wine); font-size: 13px; font-weight: 800;}
+.nb-order-qty {grid-area: step; justify-content: space-between; border: 1.5px solid var(--nb-ink); border-radius: 30px; gap: 1px; background: #fff; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums;}
+.nb-order-qty span {min-width: 21px; text-align: center;}
+.nb-order-qty button, .nb-order-remove {display: grid; place-items: center; width: 39px; height: 40px; border-radius: 50%; color: inherit;}
+.nb-order-item > .nb-order-item-price {grid-area: cost; min-width: 74px;}
+.nb-order-item-price {text-align: right; white-space: nowrap; display: grid; font-size: 16px; font-variant-numeric: tabular-nums;}
+.nb-order-item-price strong {font-weight: 900;}
+.nb-order-remove {grid-area: bin; color: #a52c21; margin-right: -6px;}
+/* 小票式明细把项目和费用分列排版。 */
+.nb-order-ticket {
+    position: sticky; top: 105px; padding: clamp(22px, 2.2vw, 30px); border-radius: 24px;
+    background: radial-gradient(ellipse at 100% 0, #931838, transparent 69%), linear-gradient(152deg,#570d24,#2d0814);
+    color: var(--nb-paper); box-shadow: 0 6px 0 #46111c17;
+}
+.nb-order-ticket h2, .nb-order-form > h3 {margin: 0; font: 400 clamp(21px, 2.15vw, 30px)/1.2 var(--nb-display); letter-spacing: .005em; text-transform: uppercase;}
+.nb-order-ticket h2 {margin-bottom: 20px; gap: .72rem;}
+.nb-order-ticket h2 svg {color: #ffcf77;}
+.nb-order-ticket h2 span {font-size: 14px; margin-left: auto;}
+.nb-order-costs {border-top: 1px dashed #ffe5b45e; padding-top: 16px; margin: 0;}
+.nb-order-costs div {justify-content: space-between; gap: 12px; font-size: 15px; margin-bottom: 9px;}
+.nb-order-costs dd {font-variant-numeric: tabular-nums; font-weight: 800; margin: 0;}
+.nb-order-costs div.nb-order-total {padding-top: 16px; margin: 19px 0 0; border-top: 1px dashed #ffe5b45e; font-weight: 900; font-size: 21px;}
+.nb-order-total dd {font: 400 30px/1.2 var(--nb-display); color: #ffdf91;}
+.nb-order-actions {flex-direction: column; padding-top: 23px;}
+.nb-order .nb-order-cta, .nb-order-dialog .nb-order-cta {
+    justify-content: center; min-height: 52px; padding: 10px 24px; color: var(--nb-ink); text-decoration: none;
+    border: 2px solid var(--nb-ink); border-radius: 100px; background: linear-gradient(105deg, #ffe49a, #ffc45d);
+    box-shadow: 0 4px 0 var(--nb-ink); font-size: 17px; line-height: 1.2; font-weight: 900;
+}
+.nb-order .nb-order-cta:active, .nb-order-dialog .nb-order-cta:active {transform: translateY(3px); box-shadow: 0 1px 0 var(--nb-ink);}
+.nb-order-actions a, .nb-order-actions a:visited {width: 100%; justify-content: center;}
+.nb-order-ticket .nb-order-back {color: var(--nb-paper); margin-bottom: -10px;}
+.nb-order-lines {max-height: min(390px, 40vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;}
+.nb-order-lines li {display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 12px; padding: 13px 0; border-top: 1px solid #ffe7b92b;}
+.nb-order-lines .nb-order-photo {width: 48px; border-radius: 12px;}
+.nb-order-lines h3, .nb-order-lines .nb-order-item-price {font-size: 15px;}
+.nb-order-lines p, .nb-order-lines small, .nb-order-lines .nb-order-reward {color: #f9d8c6; font-size: 12px;}
+.nb-order-lines + .nb-order-costs {margin-top: 10px;}
+.nb-order-terms {text-align: center; margin-top: 20px; font-size: 13px; color: #685142;}
+.nb-order-terms a {color: var(--nb-wine); text-decoration: underline; text-underline-offset: 2px; font-weight: 800;}
+.nb-order-note {margin-top: 21px;}
+.nb-order-note label {font-weight: 850; padding-bottom: 10px;}
+.nb-order-note label small {margin-left: auto; font-size: 13px; font-weight: 600; color: #776148;}
+.nb-order-note textarea, .nb-order-form [data-slot="input-group"], .nb-order-form [data-slot="input"], .nb-order-form select#city, .nb-order-phone input {
+    display: block; min-width: 0; width: 100%; padding: 11px 14px; border: 1.5px solid #d6c3a9;
+    color: var(--nb-ink); background: white; font: 550 16px/1.35 DM,Arial,sans-serif; border-radius: 12px; box-shadow: none;
+}
+.nb-order-note textarea {min-height: 74px; resize: vertical;}
+.nb-order .nb-order-marker {margin: 10px 0 0; color: #822624; font-size: 12px; font-weight: 800; line-height: 1.45; overflow-wrap: anywhere;}
+.nb-order-form {counter-reset: steps;}
+.nb-order-form > h3 {margin: 24px 0 16px; padding-top: 24px; border-top: 1px dashed #d9c6a9; font-size: 24px; color: var(--nb-ink);}
+.nb-order-form > h3:first-of-type {border: none; margin-top: 0;}
+.nb-order-form > h3::before {
+    counter-increment: steps; content: counter(steps);
+    display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+    color: #fff9ec; background: var(--nb-wine); font: 900 14px DM,Arial,sans-serif;
+}
+.nb-order-form label {font-size: 14px; color: var(--nb-ink); font-weight: 800;}
+.nb-order-form .nb-order-note label {font-size: 16px;}
+.nb-order-form [data-slot="input-group"] {display: flex; padding: 0; height: 44px;}
+.nb-order-form [data-slot="input-group"] input {background: transparent; padding-left: 14px; border: 0; font-size: 16px; min-width: 0; height: 100%;}
+.nb-order-form [data-slot="input-group"] [data-slot="select-trigger"] {color: var(--nb-ink); font-weight: 800; font-size: 15px; padding-inline: 0 10px; background: transparent; border-right: 1px solid var(--nb-rule); border-radius: 0; box-shadow: none;}
+.nb-order-form [data-slot="input-group"]:focus-within {outline: 2px solid #22867d;}
+.nb-order-form [data-slot="input-group"] input:focus-visible {outline: none; box-shadow: none;}
+.nb-order-form [data-slot="input-group"] [data-slot="button"], .nb-order-phone [data-slot="button-group"] button {background: var(--nb-wine); color: white; font-weight: 800; border-radius: 8px; padding-inline: 12px;}
+.nb-order-form input::placeholder, .nb-order-note textarea::placeholder, .nb-order-phone input::placeholder {color: #876e55;}
+.nb-order-form .absolute.top-full {max-height: min(33vh, 300px); overflow-y: auto; border: 1px solid var(--nb-rule); border-radius: 12px; box-shadow: 0 8px 26px #3914051f;}
+.nb-order-form .absolute.top-full > div {padding: 12px 14px; color: #45301a; border-bottom: 1px solid #f2e8d8;}
+.nb-order-form .absolute.top-full > div:hover {background: #fff0c7;}
+/* 配送资料独立排列，方便逐项核对。 */
+.nb-delivery-fields {margin-top: 18px; min-width: 0;}
+.nb-delivery-fields > label:first-child {margin-bottom: 8px;}
+.nb-order-form .nb-check-note, .nb-order-form .nb-check-result {
+    margin: 12px 0 0; font-size: 14px; line-height: 1.45; font-weight: 700; color: #733719; overflow-wrap: anywhere;
+}
+.nb-order-form #postcode-warning {color: #9c2018;}
+.nb-order-form .nb-check-note a, .nb-order-form .nb-check-edit {text-decoration: underline; text-underline-offset: 3px;}
+.nb-order-form .nb-check-result, .nb-address-review strong {
+    display: flex; align-items: center; gap: 9px; color: #12554d;
+}
+.nb-address-review {margin-top: 12px; padding: 14px; background: #fff3d4; border-radius: 12px; border: 1px solid #e6c992; font-size: 14px;}
+.nb-address-review p {margin-top: 6px; font-size: 16px; font-weight: 750;}
+.nb-address-review .nb-previous-line {font-size: 15px; font-weight: 550; margin: 4px 0 12px; color: #604d39;}
+.nb-delivery-fields .nb-saved-check {color: #654120; margin: 0 0 9px; font-size: 14px; font-weight: 650;}
+.nb-check-action, .nb-check-edit {cursor: pointer; margin-top: 10px; min-height: 44px; font-size: 14px; font-weight: 800;}
+.nb-check-action {display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; background: #163f38; color: white; text-align: left;}
+.nb-check-action:hover {background: #216257;}
+.nb-check-edit {padding: 0 12px;}
+.nb-order-form .nb-order-methods, .nb-order-form .nb-order-payments {display: grid; gap: 9px;}
+.nb-order-methods {grid-template-columns: repeat(2, minmax(0, 1fr));}
+.nb-order-form [role="radiogroup"] > div {margin: 0; position: relative; padding-left: 13px; min-width: 0; border-radius: 14px; border: 1.5px solid #dcc9ad; background: #fff;}
+.nb-order-form [role="radiogroup"] label {flex: 1; min-height: 46px; padding: 9px 10px 9px 0; line-height: 1.25; font-size: 15px;}
+.nb-order-form [role="radiogroup"] label::after {position: absolute; inset: 0; content: ''; cursor: pointer;}
+.nb-order-form button[role="radio"] {border: 1.5px solid #a48d74; background: #fff; position: relative; z-index: 1;}
+.nb-order-form button[role="radio"][data-state="checked"] {border-color: var(--nb-ink); color: var(--nb-ink);}
+.nb-order-form button[role="radio"] svg {fill: currentColor; width: 12px; height: 12px;}
+.nb-order-form [role="radiogroup"] > div:has([data-state="checked"]) {border-color: var(--nb-ink); box-shadow: inset 0 0 0 1px var(--nb-ink),0 2px 0 var(--nb-ink); background: #ffe19a;}
+.nb-order-dialog {border: 1px solid #d4b992; border-radius: 22px; background: var(--nb-paper); color: var(--nb-ink); padding: 26px;}
+.nb-order-dialog [data-slot="dialog-title"] {font: 400 28px/1.2 var(--nb-display); text-transform: uppercase;}
+.nb-order-dialog [data-slot="dialog-description"], .nb-order-phone div.text-center {color: #60442d; font-size: 16px; line-height: 1.5;}
+.nb-order-dialog [data-slot="dialog-footer"] {background: transparent; border: none;}
+.nb-order-phone [data-slot="button-group"] {display: flex; gap: 6px; flex-wrap: wrap;}
+.nb-order-phone [data-slot="button-group"] input {flex: 1; min-width: min(175px,100%); height: 44px;}
+/* 电话验证弹窗为输入和确认操作保留空间。 */
+.nb-order-phone [data-slot="button-group"] button {min-height: 44px;}
+.nb-order-empty, .nb-order-result {display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center;}
+.nb-order-empty h1, .nb-order-result h2 {max-width: 750px; font-size: clamp(32px, 4vw, 56px);}
+.nb-order-empty .nb-order-bag {display: grid; place-items: center; width: 108px; aspect-ratio: 1; border-radius: 50%; color: #ffdf97; background: radial-gradient(circle at 45% 45%,#ad2342,#4c091e); border: 3px solid #ffd47c; box-shadow: 0 5px 0 #3c110917; transform: rotate(-10deg);}
+.nb-order-result p {font-size: 16px; color: #675344; margin-top: 16px;}
+.nb-order-result p + div {align-items: center; justify-content: center; flex-wrap: wrap; gap: 24px;}
+@media (hover:hover) {
+  .nb-order-back:hover, .nb-order-clear:hover {text-decoration: underline; text-underline-offset: 3px;}
+  .nb-order-qty button:not(:disabled):hover {background: #ffde8a;}
+  .nb-order-remove:hover {background: #fce3d8;}
+  .nb-order .nb-order-cta:hover, .nb-order-dialog .nb-order-cta:hover {background: #ffd35d; color: var(--nb-ink);}
+}
+@media (max-width: 1090px) {
+  .nb-order-item {grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: "pic text cost" "pic step bin"; gap: 11px 14px;}
+  .nb-order-qty {justify-self: start;}
+  .nb-order-remove {justify-self: end;}
+  .nb-order-item > .nb-order-item-price {align-self: start; min-width: auto;}
+}
+/* 窄屏将多栏结账内容调整为便于纵向阅读的布局。 */
+@media (max-width: 930px) {
+  .nb-order {padding-inline: clamp(12px,4vw,32px);}
+  .nb-order-shell {max-width: 700px;}
+  .nb-order-cols {grid-template-columns: minmax(0,1fr);}
+  .nb-order-ticket {position: static;}
+  .nb-order-checkout .nb-order-ticket {grid-row: 1;}
+  .nb-order-ticket h2 {font-size: 25px; margin-bottom: 12px;}
+  .nb-order-lines {max-height: min(248px, 33svh);}
+  .nb-order-cols {gap: 16px;}
+  .nb-order-costs div {margin-bottom: 5px;}
+  .nb-order-costs div.nb-order-total {padding-top: 10px; margin-top: 10px;}
+  .nb-order-costs {padding-top: 10px;}
+  .nb-order-total dd {font-size: 25px;}
+  .nb-order-actions {padding-top: 16px;}
+}
+@media (max-width: 620px) {
+  .nb-order {padding-top: 16px;}
+  .nb-order h1 {font-size: 34px;}
+  .nb-order-head {margin-bottom: 12px;}
+  .nb-order-head h1 span {font-size: 14px;}
+  .nb-order-paper {padding: 0 14px 18px; border-radius: 19px;}
+  .nb-order-item {padding: 16px 0; gap: 10px;}
+  .nb-order-item > .nb-order-photo {align-self: start; width: 65px; border-radius: 13px;}
+  .nb-order-item-price {font-size: 15px;}
+  .nb-order-details h3 {font-size: 16px;}
+  .nb-order-qty button, .nb-order-remove {height: 38px; width: 38px;}
+  .nb-order-qty {gap: 2px;}
+  .nb-order-ticket {padding: 18px; border-radius: 19px;}
+  .nb-order-lines li {gap: 9px; padding: 10px 0;}
+  .nb-order-form > h3 {font-size: 21px; padding-top: 19px; margin: 20px 0 13px;}
+  .nb-order-form [role="radiogroup"] label {font-size: 14px;}
+  .nb-order-lines h3 {font-size: 14px;}
+}
+@media (max-width: 380px) {
+  .nb-order-paper {padding-inline: 12px;}
+  .nb-order-item {grid-template-columns: minmax(0,1fr) auto auto; grid-template-areas: "pic text text" "step cost bin";}
+  .nb-order-item > .nb-order-details {grid-column: 1 / -1; grid-row: 1; padding-left: 66px; min-height: 56px;}
+  .nb-order-qty {gap: 0;}
+  .nb-order-qty button {width: 34px;}
+  .nb-order-item > .nb-order-photo {width: 56px;}
+  .nb-order-item > .nb-order-item-price {align-self: center;}
+  .nb-order-ticket {padding-inline: 13px;}
+  .nb-order-form [role="radiogroup"] > div {padding-left: 7px; gap: 4px;}
+  .nb-order-form [role="radiogroup"] label {padding-right: 6px;}
+}
+
+
+/* 限制弹层高度，避免小屏上的确认操作超出可见区域。 */
+.nb-order-dialog {max-height: calc(100dvh - 28px); overflow-y: auto;}
+.nb-order-form label[for="address"] {cursor: text;}
+.nb-order-phone [data-slot="dialog-title"] {padding-right: 14px;}
+.nb-order .nb-order-ticket h2 span {flex-shrink: 0;}
+@media (min-width: 931px) and (max-height: 760px) {
+    .nb-order-checkout .nb-order-ticket {position: static;}
+}
+
+/* Keep the address correction next to the field, including narrow phones. */
+.nb-delivery-fields {scroll-margin-top: 6rem;}
+/* 地址建议列表与输入框保持相邻，方便直接选取。 */
+.nb-delivery-fields #nb-address-list {max-height: min(255px, 42vh); overflow-y: auto; overscroll-behavior: contain;}
+.nb-delivery-fields :is(.nb-check-action, .nb-address-review p, .nb-code-cleared, .nb-code-help) {overflow-wrap: anywhere; max-width: 100%;}
+.nb-code-help,.nb-search-again,.nb-code-cleared,.nb-route-review,.nb-address-review .nb-route-hint {font-size: 14px; line-height: 1.45;}
+.nb-code-help {margin: 8px 0 0; color: #624632;}
+.nb-code-cleared,.nb-route-review {margin-top: 12px; padding: 12px 14px; background: #fff0cf; color: #692e14; border-radius: 12px; border-left: 4px solid #c8491c; font-weight: 650;}
+/* 邮编操作区空间不足时允许按钮换行。 */
+.nb-code-actions {display:flex; flex-wrap:wrap; gap:0 6px;}
+.nb-code-actions .nb-check-action {min-height:44px; margin-top:8px; padding-inline:10px;}
+.nb-search-again {display:inline-flex; align-items:center; gap:7px; color:#13554a; cursor:pointer; font-weight:800; min-height:44px; text-decoration: underline; text-underline-offset:3px;}
+.nb-address-review h4 {font-size:16px; font-weight:850; margin:0 0 8px;}
+.nb-address-review .nb-route-hint {color: #654120; font-weight: 600; margin-bottom: 4px;}
+.nb-route-review {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:18px 0 0;}
+.nb-route-review .nb-check-action {margin:0; justify-content:center;}
+.nb-route-review .nb-check-action span {font-size:18px;}
+.nb-order-form :is(.nb-check-action,.nb-search-again,.nb-check-edit):focus-visible {outline:3px solid #c14a20; outline-offset:3px;}
+@media (max-width: 520px) {
+  .nb-route-review .nb-check-action {width:100%;}
+  .nb-delivery-fields .nb-check-action, .nb-delivery-fields .nb-check-edit {min-height:46px;}
+}
+
+#review-lookup-address {scroll-margin-block: 70px 100px;}
+#review-lookup-address:focus {outline: 2px solid #ae5926; outline-offset: 2px;}
+@media (max-width: 430px) {
+  #review-lookup-address {padding: 12px;}
+  #review-lookup-address :is(.nb-check-action,.nb-check-edit) {font-size: 13px; padding-inline: 9px;}
+}

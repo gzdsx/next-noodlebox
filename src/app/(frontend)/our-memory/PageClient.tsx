@@ -1,53 +1,39 @@
+// 顾客点击缩略图后打开本页照片浏览器，全局编号由当前页的偏移量换算。
 'use client';
 
-import React, {useState} from "react";
-import Lightbox from "yet-another-react-lightbox";
-import CustomPagination from "@/components/frontend/CustomPagination";
+import {useState} from 'react';
+import dynamic from 'next/dynamic';
+import {Expand} from 'lucide-react';
+import s from '@/components/frontend/StoryPages.module.css';
 
-interface PageClientProps {
-    images: { id: number; src: string; thumbnail: string, name: string }[];
-    total?: number;
-    page?: number;
+// 放大浏览组件仅在浏览器端使用，避免服务端渲染依赖浏览器的操作。
+const Lightbox = dynamic(() => import('yet-another-react-lightbox'), {ssr:false});
+
+type Photo = {id: number; src: string; preview:string; alt: string};
+export default function PageClient({images, offset, total}: {images: Photo[]; offset:number; total:number}) {
+    // 当前索引为零时展示第一张照片，空值才表示关闭。
+    const [active, setActive] = useState<number|null>(null);
+    // 前四张预览图优先加载，其他缩略图延后加载。放大时只预取相邻图片。
+    return <>
+        <div className={s.memory}>
+            {images.map((image,index) => (
+                <button key={image.id ?? image.src} type="button" aria-label={'Open photo '+(offset+index+1)}
+                        aria-haspopup="dialog" onClick={()=>setActive(index)}>
+                    <img src={image.preview} alt={image.alt} width={480} height={480}
+                         loading={index<4 ? 'eager' : 'lazy'} decoding="async"
+                         onError={event => {
+                             const photo = event.currentTarget;
+                             if (photo.getAttribute('src') !== image.src) photo.src = image.src;
+                         }}/>
+                    <span className={s.expand} aria-hidden><Expand size={18}/></span>
+                </button>
+            ))}
+        </div>
+        {active !== null && <Lightbox
+            open index={active} close={() => setActive(null)} slides={images}
+            carousel={{preload:1}} styles={{container:{backgroundColor:'#100c09f5'}}}
+            controller={{closeOnBackdropClick:true,closeOnPullDown:true}}
+            render={{slideFooter: ({slide}) => <span className={s.caption}><b>{offset + images.findIndex(photo=>photo.src===slide.src) + 1}</b> / {total}</span>}}
+        />}
+    </>;
 }
-
-const PageClient = ({images = [], page = 1, total = 0}: PageClientProps) => {
-    const [open, setOpen] = useState(false);
-    const [imageIndex, setImageIndex] = useState(0);
-    return (
-        <>
-            <div className={'w-full p-4'}>
-                <div className={'min-h-20'}></div>
-                <h1 className={'text-center text-4xl font-bold mb-6'}>Our Memory</h1>
-                <div className={'grid grid-cols-2 md:grid-cols-6 gap-4'}>
-                    {
-                        images?.map((image, index) => (
-                            <div key={image.thumbnail} className={'relative after:block after:pt-[100%]'}
-                                 onClick={() => {
-                                     setImageIndex(index);
-                                     setOpen(true);
-                                 }}>
-                                <img src={image.src} alt={image.name}
-                                     className={'w-full h-full object-cover absolute top-0 left-0'}/>
-                            </div>
-                        ))
-                    }
-                </div>
-                <CustomPagination total={total} currentPage={page} pageSize={30} redirect={true}/>
-            </div>
-            <Lightbox
-                open={open}
-                index={imageIndex}
-                close={() => setOpen(false)}
-                slides={images}
-                controller={{
-                    // closeOnBackdropClick 默认为 true
-                    closeOnBackdropClick: true,
-                    // closeOnPullDown 允许在移动端下拉关闭
-                    closeOnPullDown: true,
-                }}
-            />
-        </>
-    );
-};
-
-export default PageClient;

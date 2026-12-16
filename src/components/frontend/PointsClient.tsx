@@ -1,101 +1,89 @@
+// 会员积分页面展示余额和分页明细，并响应积分更新。
 'use client';
 
-import {useEffect, useState} from "react";
-import {apiGet} from "@/lib/api";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table"
-import CustomPagination from "@/components/frontend/CustomPagination";
-import ReferrLinkClient from "@/components/frontend/ReferrLinkClient";
+import {useEffect, useState} from 'react';
+import Link from 'next/link';
+import {ArrowUpRight, Coins, Gift} from 'lucide-react';
+import {apiGet} from '@/lib/frontendApi';
+import CustomPagination from '@/components/frontend/CustomPagination';
+import {useLottery} from '@/contexts/LotteryContext';
+import {useMemberPoints} from '@/contexts/PointsContext';
+import {LotteryChestArt} from './LotteryChestArt';
+
+type Activity = {id: string | number; detail: string; created_at: string; points: number | string; type: number | string};
+// 每页读取二十条明细。
+const pageSize = 20;
+type LoadState = 'loading' | 'error' | 'done';
 
 export default function PointsClient() {
-    const [pointsData, setPointsData] = useState<any>({
-        points: 0,
-        referralLink: '',
-        referral_points: '',
-        referral_link_description: ''
-    });
-
+    const {summary, status: balanceStatus, revision, check} = useMemberPoints();
     const [total, setTotal] = useState(0);
     const [offset, setOffset] = useState(0);
-    const [transactions, setTransactions] = useState<any[]>([]);
+    const [records, setRecords] = useState<Activity[]>([]);
+    const [status, setStatus] = useState<LoadState>('loading');
+    const [refresh, setRefresh] = useState(0);
+    const lottery = useLottery();
 
-    const fetchPointsData = () => {
-        apiGet(`/my/points`).then(res => {
-            setPointsData((pointsData: any) => ({...pointsData, ...res.data}));
-        }).catch(() => {
+    // 余额与导航积分入口使用同一份数据。
+    useEffect(() => { check(); }, [check, refresh]);
 
-        });
-    }
-
-    const fetchTransactions = () => {
-        apiGet(`/my/points/transactions`, {
-            offset,
-            limit: 20
-        }).then(res => {
-            setTransactions(res.data.items);
-            setTotal(res.data.total);
-        }).catch(() => {
-            console.error('Failed to fetch transactions');
-        });
-    }
-
-    const columns = [
-        {key: 'detail', label: 'Detail', width: 'auto'},
-        {key: 'points', label: 'Points', width: 100},
-        {key: 'time', label: 'Time', width: 150},
-    ]
-
+    // 抽奖界面打开期间避免重复读取下方的积分明细。
     useEffect(() => {
-        fetchPointsData();
-    }, []);
+        if (lottery.isOpen) return;
+        const controller = new AbortController();
+        const {signal} = controller;
+        setStatus('loading');
+        apiGet('/my/points/transactions', {offset, limit: pageSize}, {signal, cache: 'no-store'}).then(({data}) => {
+            if (signal.aborted) return;
+            // 处理无效的明细响应，避免展示错误记录。
+            if (!Array.isArray(data?.items)) throw new Error('Invalid points history');
+            setRecords(data.items);
+            setTotal(data.total);
+            setStatus('done');
+        }).catch(() => {
+            if (!signal.aborted) setStatus('error');
+        });
+        return () => controller.abort();
+    }, [offset, refresh, lottery.isOpen, revision]);
 
-    useEffect(() => {
-        fetchTransactions();
-    }, [offset]);
+    const balanceFailed = balanceStatus === 'error';
+    const available = summary?.points;
+    const balance = available != null && available !== '' && Number.isFinite(Number(available))
+        ? Number(available).toLocaleString('en-IE') : '—';
+
     return (
         <>
-            <h1 className="text-2xl font-bold mb-6">My Points</h1>
-            <div className={'bg-black/80 p-4 rounded-md text-[#f19e39] text-[18px]'}>
-                <div dangerouslySetInnerHTML={{__html: pointsData.referral_link_description}}></div>
-                <ReferrLinkClient link={pointsData.referralLink}/>
-            </div>
-
-            <h1 className="text-2xl font-bold my-6">Points Records</h1>
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        {columns.map(column => (
-                            <TableHead key={column.key} style={{width: column.width, color: '#fff', fontSize: 16}}>
-                                {column.label}
-                            </TableHead>
-                        ))}
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {transactions.map(transaction => (
-                        <TableRow key={`trans-${transaction.id}`}>
-                            <TableCell className={'py-3'}>{transaction.detail}</TableCell>
-                            <TableCell
-                                className={`${transaction.type == 1 ? 'text-[#66beb8]' : 'text-[#f19e39]'}`}>{transaction.type == 1 ? '+' : '-'}{transaction.points}</TableCell>
-                            <TableCell>{transaction.created_at}</TableCell>
-                        </TableRow>
+            <h1>My Points</h1>
+            <section className="nb-user-balance">
+                <div>
+                    <span><Coins size={19}/>{balanceStatus === 'loading' ? 'Updating balance…' :
+                        balanceFailed ? 'Last known balance' : 'Available balance'}</span>
+                    <strong aria-live="polite">{balance} <small>pts</small></strong>
+                    <Link href="/points-mall"><Gift size={18}/>Points Mall<ArrowUpRight size={18}/></Link>
+                </div>
+                <button onClick={lottery.open} type="button"><LotteryChestArt/>Lucky Draw</button>
+            </section>
+            <section className="nb-user-panel">
+                <h2>Points history</h2>
+                {(balanceFailed || status === 'error') && <p role="alert">
+                    We couldn’t load your {balanceFailed && status === 'error' ? 'balance or points history' :
+                        balanceFailed ? 'balance' : 'points history'}.{' '}
+                    <button className="underline" onClick={() => setRefresh(n => n + 1)} type="button">Retry</button>
+                </p>}
+                {status === 'loading' && <p role="status">Loading points…</p>}
+                {status === 'done' && (records.length ? <ul>
+                    {records.map(record => (
+                        <li className="nb-user-entry" key={record.id}>
+                            <div><b>{record.detail}</b><time>{record.created_at}</time></div>
+                            <strong data-positive={Number(record.type) === 1}>
+                                {Number(record.type) === 1 ? '+' : '−'}{record.points}
+                            </strong>
+                        </li>
                     ))}
-                </TableBody>
-            </Table>
-            <CustomPagination
-                total={total}
-                currentPage={1}
-                pageSize={20}
-                onChange={page => {
-                    setOffset((page - 1) * 20);
-                }}
-            />
+                </ul> : <p>No points activity yet.</p>)}
+                <CustomPagination total={total} pageSize={pageSize} currentPage={1 + offset / pageSize}
+                                  onChange={page => setOffset((page - 1) * pageSize)}/>
+            </section>
         </>
     );
 }

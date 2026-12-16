@@ -1,31 +1,22 @@
+// 展示商家配置的下单提醒，保持后台公告与前台同步。
 'use client';
 
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger
-} from "@/components/ui/dialog";
-import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {Button} from '@/components/ui/button';
 
-const CheckoutNoticeDialog = ({message,onClose}: { message: string,onClose: () => void }) => {
+export default function CheckoutNoticeDialog({message, onClose}: {message: string, onClose: () => void}) {
+    // 要求顾客明确确认提醒，避免点到弹窗外侧就跳过。
     return (
-        <Dialog defaultOpen={true} onOpenChange={onClose}>
-            <DialogTrigger asChild>Open</DialogTrigger>
-            <DialogContent className={'border-none z-1000'} onInteractOutside={(e) => e.preventDefault()}>
+        <Dialog defaultOpen onOpenChange={open => { if (!open) onClose(); }}>
+            <DialogContent className="nb-order-dialog z-1000" onInteractOutside={event => event.preventDefault()}>
                 <DialogHeader>
-                    <DialogTitle className={'text-orange-500'}>Notice</DialogTitle>
-                    <DialogDescription className={'text-orange-600 text-[16px]'}>{message}</DialogDescription>
+                    <DialogTitle>Notice</DialogTitle>
+                    <DialogDescription>{message}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
-                    <Button type="submit" onClick={onClose}>Confirm</Button>
+                    <Button type="button" className="nb-order-cta" onClick={onClose}>Confirm</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
     );
-};
-
-export default CheckoutNoticeDialog;
+}

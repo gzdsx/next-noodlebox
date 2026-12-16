@@ -1,0 +1,65 @@
+/* 首屏和店铺联系卡的公共样式。菜单内部的交互布局在 public/nb/menu.css，两处的手机切换宽度要对应。 */
+@font-face{font-family:Anton;src:url('/nb/assets/Anton-400.woff2') format('woff2');font-display:swap}
+@font-face{font-family:DM;src:url('/nb/assets/DMSans-400.woff2') format('woff2');font-display:swap;font-weight:400 1000}
+@font-face{font-family:Marker;src:url('/nb/assets/PermanentMarker-400.woff2') format('woff2');font-display:swap}
+body.nb-app{margin:0;min-height:100vh;background:#211313;color:#fff4db;font-family:DM,Arial,sans-serif}
+.nb-menu-page,.nb-stage{display:block;position:relative;width:100%;isolation:isolate}
+.nb-menu-page{isolation:auto;overflow-anchor:none}
+/* 跨页面导航使用细进度条。减少动画模式下仍保留可见的反馈。 */
+.nb-route-progress{position:fixed;z-index:110;inset:0 0 auto;height:3px;pointer-events:none;background:#ffca62;box-shadow:0 0 8px #f18428;transform-origin:left}
+@media(prefers-reduced-motion:no-preference){.nb-route-progress{animation:nb-open-progress 1.6s ease-out both}@keyframes nb-open-progress{from{transform:scaleX(.12)}to{transform:scaleX(.94)}}}
+.nb-design .on-phone .pm-heading{margin-top:0;padding-top:17px}
+@media(max-height:745px) and (max-width:480px){.nb-design .on-phone .pm-heading{padding-top:9px}}
+.nb-design .on-phone .phone-menu{--mid:#2c070d;--tone:#4a0c16;--edge:#160306}
+@media(max-width:780px){.nb-design .nb-body:has(.on-phone .phone-menu) #top{--tone:#4a0c16;--mid:#2c070d;--edge:#160306}}
+/* 给服务端的普通导航和商品链接提供后备样式，脚本未接管时保留可访问入口。 */
+.nb-static-links{background:#191310;color:#fff4db;text-align:center;padding:30px 6% 40px}
+.nb-design .ticker>div{animation-play-state:paused}
+.nb-design .bag [data-count]{text-align:center}
+.nb-design .hero:not([data-look=wok],[data-look=rice]) .turntable{transform:rotate(var(--nb-tilt,-4deg))}
+.nb-design .hero[data-look=munch]{--nb-tilt:-6deg}
+.nb-design .hero[data-look=kids]{--nb-tilt:-7deg}
+.nb-design .hero[data-look=dan]{--nb-tilt:0deg}
+/* 手机与宽屏使用互补的媒体条件，避免相同内容叠在一起。 */
+@media(max-width:780px){.nb-design .on-wide{display:none!important}.nb-static-links{padding-bottom:95px}}
+@media(min-width:781px){.nb-design .on-phone{display:none!important}}
+.nb-venue{position:relative;display:flex;isolation:isolate;overflow:hidden;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;border-radius:24px;padding:clamp(23px,2.4vw,40px) 6.5%;color:#fff8e9;font-family:DM,Arial,sans-serif;background:radial-gradient(ellipse at 86% 28%,#277861,transparent 58%),linear-gradient(128deg,#12483c,#061b18);container-type:inline-size}
+/* 店铺地址、送餐范围和联系按钮排版。小尺寸同时考虑卡片自身宽度和屏幕宽度。 */
+.nb-venue h1{max-width:77%;font:750 clamp(13px,1vw,17px)/1.35 DM,Arial,sans-serif;letter-spacing:.005em;color:#ffdea2;text-wrap:balance;margin:0}
+.nb-venue address{font-style:normal;display:grid;gap:7px;margin:12px 0 15px}
+.nb-venue address strong{font:400 clamp(38px,3.8vw,64px)/1.1 Anton,Impact,sans-serif;letter-spacing:.005em;text-transform:uppercase}
+.nb-venue address span{font-size:clamp(12px,.97vw,16px);font-weight:600;line-height:1.28}
+.nb-venue-art{pointer-events:none;position:absolute;z-index:-1;right:1%;top:6%;width:36%;color:#ecc888;filter:drop-shadow(3px 4px 0 #0317104f)}
+.nb-venue-art>svg:first-child{width:100%;height:auto}
+.nb-venue-pin{width:48%;height:auto;position:absolute;top:8%;left:46%;transform-origin:50% 93%;transform:rotate(12deg);fill:#135342}
+.nb-venue-actions{display:flex;flex-wrap:wrap;gap:5px clamp(13px,1.45vw,22px);align-items:center;font-size:clamp(13px,1vw,16px);font-weight:800;line-height:1.25;max-width:100%}
+.nb-venue-actions>*{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;cursor:pointer;white-space:nowrap;transition:transform .23s ease,background-color .23s ease}
+.nb-venue-actions a:first-child{background:#ffda90;color:#29160d;padding:0 18px;border-radius:50px;box-shadow:0 3px 0 #0b130d}
+.nb-venue-actions :is(button,a:last-child){background:none;border:0;padding:0;color:#fff4d8;text-decoration:none}
+.nb-venue-actions a:first-child svg{animation:nb-nav-flight 4.5s ease-in-out infinite}
+.nb-venue-actions>*:focus-visible{outline:3px solid white;outline-offset:4px}
+@keyframes nb-nav-flight{0%,76%,100%{transform:translate(0,0)}83%{transform:translate(3px,-3px)}90%{transform:translate(-1px,1px)}}
+@media(hover:hover){.nb-venue-actions a:first-child:hover{background:#ffe5ac;transform:translateY(-2px)}.nb-venue-actions :is(button,a:last-child):hover{text-decoration:underline;text-underline-offset:4px}}
+@container(max-width:540px){.nb-venue-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;width:min(100%,360px)}.nb-venue-actions a:first-child{grid-column:1/-1}}
+@container(max-width:355px){.nb-venue-actions{gap:4px 10px;font-size:12px}.nb-venue-art{width:33%;top:11%}.nb-venue-actions>*{gap:5px}}
+@container(max-width:269px){.nb-venue-actions{gap:4px;font-size:12px}.nb-venue-actions :is(button,a:last-child) svg{display:none}.nb-venue-art{top:14%;width:30%}}
+@container(max-width:195px){.nb-venue-actions{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.nb-venue-actions a:first-child svg{animation:none}.nb-venue-actions>*{transition:none}}
+/* 目录暂时不可用时保留品牌、说明和联系方式，顾客可以返回其他页面。 */
+.nb-missing{background:#55041b;color:#fff6e6;min-height:100svh;padding:1.75rem 6%;text-align:center}
+.nb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2rem}
+.nb-missing h1{font:400 clamp(38px,6vw,80px)/1.07 Anton,sans-serif;text-transform:uppercase}
+.nb-links,.nb-ssr-grid{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:1em;font-weight:800}
+.nb-ssr-grid{max-width:1000px;margin:2rem auto;font-size:14px}
+.nb-cookie{position:fixed;bottom:18px;left:20px;max-width:410px;z-index:76;color:#28180e;background:#fff8eb;border:1.5px solid #351911;border-radius:18px;padding:17px 18px;box-shadow:0 10px 38px #1a080630;font:500 14px/1.4 DM,Arial,sans-serif}
+.nb-cookie a{font-weight:800;color:#852337;text-decoration:underline}
+.nb-cookie>div:first-child{text-align:left;padding:0 0 12px}
+.nb-cookie>div+div{justify-content:flex-start;gap:8px;display:flex}
+.nb-cookie button{height:auto;min-height:38px;flex:1;background:#ffcf77;color:#26140b;border:1px solid #341913;border-radius:30px;font:800 12px/1.2 DM,Arial,sans-serif;cursor:pointer;white-space:normal;padding:9px}
+.nb-cookie button+button{background:white}
+.nb-cookie button:hover{background:#682032;color:white}
+@media(max-width:780px){
+.nb-cookie{left:10px;right:10px;max-width:none;bottom:calc(79px + env(safe-area-inset-bottom));font-size:12px;padding:12px 14px}
+.nb-links{font-size:13px;gap:12px}
+}
+

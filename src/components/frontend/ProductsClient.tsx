@@ -1,3 +1,4 @@
+// 商品列表根据网址中的分类、排序和页码请求商品，并同步浏览状态。
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
@@ -19,7 +20,7 @@ import {
 } from '@/components/ui/sheet';
 import { Filter } from 'lucide-react';
 import Link from 'next/link';
-import { apiGet } from '@/lib/api';
+import { apiGet } from '@/lib/frontendApi';
 import { useTranslations } from '@/contexts/LocaleContext';
 import ProductGrid from '@/components/frontend/ProductGrid';
 import CategorySidebar from '@/components/frontend/CategorySidebar';
@@ -49,6 +50,7 @@ export default function ProductsClient() {
 
     const limit = 20;
 
+    // 列表按上架状态分页查询，每次加载二十件商品。
     const fetchProducts = useCallback(async () => {
         setLoading(true);
         try {
@@ -59,6 +61,7 @@ export default function ProductsClient() {
             };
             if (q) params.q = q;
             if (selectedCategory) params.category = selectedCategory;
+            // 将页面排序选择转换为接口需要的价格排序参数。
             if (sortParam && sortParam !== 'default') {
                 if (sortParam === 'price_asc') {
                     params.sort = 'price';
@@ -70,6 +73,7 @@ export default function ProductsClient() {
                     params.sort = sortParam;
                 }
             }
+            // 根据价格范围整理筛选条件。
             if (priceRange[0] > 0) params.min_price = priceRange[0];
             if (priceRange[1] < 10000) params.max_price = priceRange[1];
 
@@ -89,6 +93,7 @@ export default function ProductsClient() {
         fetchProducts();
     }, [fetchProducts]);
 
+    // 更新一个查询条件时保留其他已选筛选项。
     const updateParams = (updates: Record<string, string | undefined>) => {
         const params = new URLSearchParams(searchParams.toString());
         Object.entries(updates).forEach(([key, value]) => {
@@ -101,15 +106,18 @@ export default function ProductsClient() {
         router.push(`/products?${params.toString()}`);
     };
 
+    // 分类改变时回到第一页，避免沿用上一分类的页码。
     const handleCategorySelect = (categoryId: number | undefined) => {
         setSelectedCategory(categoryId);
         updateParams({ category: categoryId ? String(categoryId) : undefined, page: '1' });
     };
 
+    // 重新排序后从第一页开始浏览。
     const handleSortChange = (sort: string) => {
         updateParams({ sort: sort === 'default' ? undefined : sort, page: '1' });
     };
 
+    // 换页后把列表起点带回可见区域。
     const handlePageChange = (page: number) => {
         updateParams({ page: String(page) });
         window.scrollTo({ top: 0, behavior: 'smooth' });

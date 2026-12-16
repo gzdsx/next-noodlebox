@@ -1,18 +1,6 @@
-import {Suspense} from "react";
-import PageClient from "./PageClient";
-import {apiGet} from "@/lib/api";
-import {Metadata} from "next";
-
-const getCategories = async () => {
-    try {
-        const response = await apiGet(`/products/points-mall`);
-        return response.data;
-    } catch (e) {
-        console.error(e);
-        return [];
-    }
-}
-
+// 积分商城保留独立页面和搜索标题，通过共享展示组件进入兑换商品列表。兑换资格与价格沿用商品资料。
+import Experience from '@/experience/Experience';
+import type {Metadata} from 'next';
 export async function generateMetadata(): Promise<Metadata> {
     return {
         title: 'Points Mall - The Best Chinese Takeaway In Drogheda',
@@ -20,10 +8,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-    const categories = await getCategories();
-    return (
-        <Suspense fallback={<div>Loading...</div>}>
-            <PageClient categories={categories}/>
-        </Suspense>
-    );
+    return <Experience kind="points-mall" title="Points Mall"/>;
 }

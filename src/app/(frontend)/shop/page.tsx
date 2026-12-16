@@ -1,47 +1,13 @@
-import React, {Suspense} from 'react';
-import {Spinner} from '@/components/ui/spinner';
-import {apiGet} from "@/lib/api";
-import {Category} from "@/types";
-import HeroCarousel, {Slide} from "@/app/(frontend)/shop/HeroCarousel";
-import CategoryClient from "@/app/(frontend)/shop/CategoryClient";
-import {ProductClientPC} from "@/app/(frontend)/shop/ProductClientPC";
-import ProductClientMobile from "@/app/(frontend)/shop/ProductClientMobile";
-import {Metadata} from "next";
-
-const getProducts = async (): Promise<Category[]> => {
-    try {
-        const response = await apiGet('/products/grouped');
-        return response.data;
-    } catch {
-        return [];
-    }
-}
-
-const getSlides = async () => {
-    try {
-        const response = await apiGet('/swipers/79/slides');
-        return response.data.items;
-    } catch (e) {
-        console.log('获取轮播图失败:', e);
-        return [];
-    }
-}
-
+// 保留原商店网址和规范链接，访问时直接打开点餐菜单。
+import Experience from '@/experience/Experience';
+import type {Metadata} from 'next';
 export const metadata: Metadata = {
-    title: 'Drogheda Shop - The Best Chinese Takeaway In Drogheda',
+    title: 'Drogheda Shop | Noodle Box Drogheda',
+    alternates: {canonical: 'https://www.noodlebox.ie/shop'},
 }
 
-export default async function ProductsPage() {
-    const categories = await getProducts();
-    const slides: Slide[] = await getSlides();
-    return (
-        <Suspense fallback={<div className="flex justify-center py-24"><Spinner size="lg"/></div>}>
-            <div className={'bg-[url(/shop-bg.png)]'}>
-                <HeroCarousel slides={slides}/>
-                <CategoryClient/>
-                <ProductClientPC categories={categories}/>
-                <ProductClientMobile categories={categories}/>
-            </div>
-        </Suspense>
-    );
+// 只有查询参数明确指定查看全部时才传入全部分类标识。
+export default async function Page({searchParams}: {searchParams: Promise<{view?:string|string[]}>}) {
+    const {view} = await searchParams;
+    return <Experience kind="shop" title="Drogheda shop" slug={(Array.isArray(view) ? view[0] : view)==='all'?'all':undefined}/>;
 }

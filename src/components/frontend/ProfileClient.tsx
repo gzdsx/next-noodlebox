@@ -1,3 +1,4 @@
+// 会员资料页分开处理基本信息和密码修改。
 'use client';
 
 import React, {useState} from 'react';
@@ -9,12 +10,13 @@ import {Avatar, AvatarImage, AvatarFallback} from '@/components/ui/avatar';
 import {useTranslations} from '@/contexts/LocaleContext';
 import {toast} from 'sonner';
 import {User} from 'lucide-react';
-import {apiPost} from "@/lib/api";
+import {apiPost} from '@/lib/frontendApi';
 
 interface ProfileClientProps {
     session: any;
 }
 
+// 根据当前会话预填姓名和邮箱。
 export default function ProfileClient({session}: ProfileClientProps) {
     const {t} = useTranslations('ecommerce');
     const [loading, setLoading] = useState(false);
@@ -24,7 +26,8 @@ export default function ProfileClient({session}: ProfileClientProps) {
     const [newPassword, setNewPassword] = useState('');
     const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
-    const handleProfileSubmit = async (e: React.SubmitEvent) => {
+    // 保存基本资料时不同时修改登录密码。
+    const handleProfileSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         try {
             setLoading(true);
@@ -37,7 +40,8 @@ export default function ProfileClient({session}: ProfileClientProps) {
         }
     };
 
-    const handlePasswordSubmit = async (e: React.SubmitEvent) => {
+    // 修改密码通过原接口提交旧密码、新密码和确认值。
+    const handlePasswordSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         // Password change logic
         try {
@@ -58,8 +62,8 @@ export default function ProfileClient({session}: ProfileClientProps) {
     return (
         <div>
             <h1 className="text-2xl font-bold mb-6">{t('user.profileSettings')}</h1>
-            <Card className="border border-gray-100/30 shadow-sm bg-transparent text-white">
-                <CardContent className="pt-6">
+            <Card className="nb-user-panel nb-user-profile">
+                <CardContent className="p-0">
                     <div className="flex items-center gap-4 mb-8">
                         <Avatar className="h-16 w-16">
                             {session.user?.image ? (
@@ -71,14 +75,14 @@ export default function ProfileClient({session}: ProfileClientProps) {
                         </Avatar>
                         <div>
                             <h3 className="text-lg font-semibold">{session.user?.name || t('user.defaultName')}</h3>
-                            <p className="text-sm text-gray-500">{session.user?.email}</p>
+                            <p className="text-sm text-stone-700 break-all">{session.user?.email}</p>
                         </div>
                     </div>
                     <form onSubmit={handleProfileSubmit} className="space-y-4">
                         <div className="space-y-2">
                             <Label htmlFor="name">{t('user.nickname')}</Label>
                             <Input
-                                id="name"
+                                id="name" autoComplete="nickname"
                                 className="h-11"
                                 placeholder={t('user.nickname')}
                                 value={name}
@@ -88,7 +92,7 @@ export default function ProfileClient({session}: ProfileClientProps) {
                         <div className="space-y-2">
                             <Label htmlFor="email">Email</Label>
                             <Input
-                                id="email"
+                                id="email" autoComplete="email"
                                 className="h-11"
                                 placeholder="Email"
                                 value={email}
@@ -99,13 +103,13 @@ export default function ProfileClient({session}: ProfileClientProps) {
                             {loading ? '...' : t('user.updateProfile')}
                         </Button>
                     </form>
-                    <div className="border-t border-gray-100 pt-6 mt-6">
+                    <div className="border-t border-stone-300 pt-6 mt-6">
                         <h3 className="text-lg font-semibold mb-4">{t('user.changePassword')}</h3>
                         <form onSubmit={handlePasswordSubmit} className="space-y-4">
                             <div className="space-y-2">
                                 <Label htmlFor="current_password">{t('user.currentPassword')}</Label>
                                 <Input
-                                    id="current_password"
+                                    id="current_password" autoComplete="current-password"
                                     type="password"
                                     className="h-11"
                                     value={currentPassword}
@@ -115,7 +119,7 @@ export default function ProfileClient({session}: ProfileClientProps) {
                             <div className="space-y-2">
                                 <Label htmlFor="new_password">{t('user.newPassword')}</Label>
                                 <Input
-                                    id="new_password"
+                                    id="new_password" autoComplete="new-password"
                                     type="password"
                                     className="h-11"
                                     value={newPassword}
@@ -125,14 +129,14 @@ export default function ProfileClient({session}: ProfileClientProps) {
                             <div className="space-y-2">
                                 <Label htmlFor="confirm_new_password">{t('user.confirmNewPassword')}</Label>
                                 <Input
-                                    id="confirm_new_password"
+                                    id="confirm_new_password" autoComplete="new-password"
                                     type="password"
                                     className="h-11"
                                     value={confirmNewPassword}
                                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                                 />
                             </div>
-                            <Button type="submit" size="lg">{t('user.changePassword')}</Button>
+                            <Button type="submit" disabled={loading} size="lg">{t('user.changePassword')}</Button>
                         </form>
                     </div>
                 </CardContent>

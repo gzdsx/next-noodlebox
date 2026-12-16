@@ -1,6 +1,7 @@
+// 个人资料页先在服务端确认登录状态，再显示当前会员资料。
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
-import ProfileClient from '@/components/frontend/ProfileClient';
+import AccountPanel from '../AccountPanel';
 import {Metadata} from "next";
 
 export const metadata: Metadata = {
@@ -8,8 +9,9 @@ export const metadata: Metadata = {
 }
 
 export default async function UserProfilePage() {
+    // 访客登录链接带上资料页返回路径，供登录流程恢复原来的访问位置。
     const session = await auth();
-    if (!session) redirect('/login?redirect=/user/profile');
+    if (!session) redirect('/auth/login?redirect=/user/profile');
 
-    return <ProfileClient session={session}/>;
+    return <AccountPanel/>;
 }

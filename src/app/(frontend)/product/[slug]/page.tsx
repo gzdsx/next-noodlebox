@@ -1,3 +1,5 @@
+// 保留商品直达网址，用后台的标题和简介生成搜索信息，并在新版界面打开对应商品。
+import Experience from '@/experience/Experience';
 import React from "react";
 import Link from 'next/link';
 import {Button} from '@/components/ui/button';
@@ -14,6 +16,7 @@ import {ProductInfoClient} from "@/components/frontend/ProductInfoClient";
 import {Product} from "@/types";
 import {Metadata} from "next";
 
+// 商品资料请求失败时返回空值，保留默认站点标题。
 async function fetchProduct(id: string): Promise<Product | null> {
     try {
         const response = await apiGet(`/products/${id}`);
@@ -23,58 +26,19 @@ async function fetchProduct(id: string): Promise<Product | null> {
     }
 }
 
-export async function generateMetadata({params}: { params: { slug: string } }): Promise<Metadata> {
+// 使用原商品标识构造规范网址，让搜索结果能链接到该商品。
+export async function generateMetadata({params}: { params: Promise<{ slug: string }> }): Promise<Metadata> {
     const {slug} = await params;
     const product = await fetchProduct(slug);
     return {
-        title: product?.title + ' - The Best Chinese Takeaway In Drogheda',
+        title: product?.title ? `${product.title} | Noodle Box Drogheda` : 'Noodle Box Drogheda',
         description: product?.description,
+        alternates: {canonical: `https://www.noodlebox.ie/product/${slug}`},
     }
 }
 
 
-export default async function ProductDetailPage({params}: { params: Promise<{ slug: string }> }) {
-    const {slug} = await params;
-    const product = await fetchProduct(slug);
-    const {t} = getTranslations('ecommerce');
-
-    if (!product) {
-        return (
-            <div className="max-w-7xl mx-auto px-4 py-16 text-center">
-                <p className="text-gray-200">{t('page.productNotFound')}</p>
-                <Link href="/shop">
-                    <Button className="mt-4">{t('page.backToProducts')}</Button>
-                </Link>
-            </div>
-        );
-    }
-
-    return (
-        <div className="max-w-350 mx-auto px-4 py-6">
-            <div className={'h-24'}></div>
-            <Breadcrumb className="mb-6">
-                <BreadcrumbList>
-                    <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                            <Link href="/" className={'text-white'}>{'Home'}</Link>
-                        </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    {product.categories?.length ? (
-                        <>
-                            <BreadcrumbSeparator/>
-                            <BreadcrumbItem>
-                                <BreadcrumbPage className={'text-white'}>{product.categories[0].name}</BreadcrumbPage>
-                            </BreadcrumbItem>
-                        </>
-                    ) : null}
-                    <BreadcrumbSeparator/>
-                    <BreadcrumbItem>
-                        <BreadcrumbPage className={'text-white'}>{product.title}</BreadcrumbPage>
-                    </BreadcrumbItem>
-                </BreadcrumbList>
-            </Breadcrumb>
-
-            <ProductInfoClient product={product}/>
-        </div>
-    );
+// 将该标识交给共享展示组件，复用商品选项与加购流程。
+export default async function Page({params}:{params:Promise<{slug:string}>}) {
+    return <Experience kind="product" slug={(await params).slug}/>;
 }

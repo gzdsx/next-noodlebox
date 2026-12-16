@@ -1,0 +1,87 @@
+/* 抽奖宝箱、奖品分页和弹层的响应式样式。 */
+.nb-lotto-overlay{position:fixed;inset:0;z-index:2000;background:rgba(21,8,7,.75)}
+.nb-lotto-panel{
+    --paper:#fff8e9;--gold:#ffda80;
+    position:fixed;inset:0;z-index:2001;margin:auto;box-sizing:border-box;
+    width:min(94vw,480px);height:fit-content;max-height:92vh;
+    max-height:calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding:18px 22px 24px;overflow:auto;overscroll-behavior:contain;
+    font-family:'DM Sans',system-ui,sans-serif;color:var(--paper);text-align:center;
+    border-radius:28px;border:1px solid #ffc46185;outline:none;
+    background:radial-gradient(ellipse at 50% 50%,#c82b36 0%,#8c0f27 45%,#490615 95%);
+    box-shadow:0 20px 70px #10030575,inset 0 0 0 5px #fff3b408;
+}
+.nb-lotto-panel[data-mode=list]{width:min(95vw,680px);background:#590b1b}
+.nb-lotto-panel button{cursor:pointer;touch-action:manipulation}
+.nb-lotto-panel button:disabled{cursor:default}
+.nb-lotto-panel button:focus-visible{outline:3px solid white;outline-offset:3px}
+.nb-lotto-top,.nb-lotto-pagination,.nb-lotto-pagination nav,.nb-lotto-top span,.nb-lotto-link{display:flex;align-items:center;gap:8px}
+.nb-lotto-top,.nb-lotto-pagination{justify-content:space-between;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.nb-lotto-top span{padding:7px 12px;border-radius:20px;background:#3304098c;color:var(--gold);max-width:80%;overflow-wrap:anywhere}
+.nb-lotto-top button,.nb-lotto-pagination button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid #ffdd9e75;color:var(--paper);background:#30001033}
+.nb-lotto-top button:disabled,.nb-lotto-pagination button:disabled{opacity:.42}
+.nb-lotto-title,.nb-lotto-result h3{margin:8px auto 0;font:400 clamp(38px,7vw,59px)/1.1 'Anton',Impact,sans-serif;text-transform:uppercase;overflow-wrap:anywhere;color:var(--paper);text-wrap:balance;transform:rotate(-2deg);text-shadow:0 4px #490611}
+.nb-lotto-description{margin:12px auto 0;max-width:36ch;line-height:1.42;white-space:pre-line;font-size:15px;color:#ffe7c0;overflow-wrap:anywhere}
+.nb-lotto-error{margin:14px auto 0;line-height:1.36;background:#fff2dc;color:#770923;padding:10px;border-radius:12px;font-size:15px;font-weight:700}
+/* 为宝箱保留完整点击区域，避免装饰层影响触摸。 */
+.nb-lotto-play{display:flex;flex-direction:column;align-items:center;width:100%;margin-inline:auto}
+.nb-lotto-orbit{display:grid;place-items:center;position:relative;width:min(78%,34vh,278px);aspect-ratio:1.03;margin:7px auto;isolation:isolate}
+.nb-lotto-orbit::before,.nb-lotto-orbit::after{content:'';position:absolute;inset:-9%;pointer-events:none;border-radius:50%;z-index:-1}
+.nb-lotto-orbit::before{background:repeating-conic-gradient(#ffbd3940 0deg 8deg,transparent 9deg 23deg);mask-image:radial-gradient(#000 14%,transparent 70%);animation:nb-lotto-rotate 28s linear infinite}
+.nb-lotto-orbit::after{inset:2%;background:radial-gradient(#fff8ab,#ffad2947 45%,transparent 70%);border:1px dashed #ffdd9f5e}
+.nb-lotto-art{overflow:visible}
+.nb-lotto-play .nb-lotto-art{width:93%;filter:drop-shadow(0 11px 6px #36021555);animation:nb-lotto-hover 3.2s ease-in-out infinite}
+.nb-lotto-play .nb-lotto-float{animation:nb-lotto-hover 1.8s ease-in-out infinite}
+.nb-lotto-play .nb-lotto-little{animation-delay:-.65s}
+.nb-lotto-play .nb-lotto-flash{animation:nb-lotto-shine 1.5s ease-in-out infinite alternate}
+/* 盖子独立旋转，开箱时不用重排整个弹层。 */
+.nb-lotto-play .nb-lotto-lid{transform-origin:75% 47%;transition:transform .28s}
+.nb-lotto-play[data-stage=opening] .nb-lotto-art{animation:nb-lotto-shake .21s ease-in-out infinite alternate}
+.nb-lotto-play[data-stage=open] .nb-lotto-lid{transform:translateY(-13px) rotate(24deg)}
+.nb-lotto-play[data-stage=open] .nb-lotto-lock{opacity:0}
+.nb-lotto-cta{box-sizing:border-box;display:block;margin:6px auto;width:min(100%,360px);padding:13px 15px;border:2px solid #321707;background:linear-gradient(100deg,#ffe6a1,#ffbe58);
+    box-shadow:0 4px 0 #361007,inset 0 2px 0 #fffabb;color:#351506;
+    border-radius:40px;font-size:18px;font-weight:900;line-height:1.3}
+.nb-lotto-play:disabled[data-stage=ready] .nb-lotto-cta{background:#e5c4ad;color:#4b2517}
+.nb-lotto-link{margin:22px auto 0;justify-content:center;min-height:40px;font-size:15px;font-weight:700;color:var(--paper);text-decoration:underline;text-underline-offset:4px}
+.nb-lotto-photo{display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden;border-radius:13px;color:#71132b;background:#ffedc5}
+.nb-lotto-photo img{width:100%;height:100%;object-fit:contain;display:block}
+.nb-lotto-photo svg{width:44%;height:44%}
+.nb-lotto-result{padding-top:20px;animation:nb-lotto-reveal .38s ease-out both}
+.nb-lotto-result .nb-lotto-photo{width:min(57%,27vh,210px);border:3px solid var(--gold);border-radius:23px;margin:auto;transform:rotate(-3deg);box-shadow:0 9px 28px #42112177}
+.nb-lotto-result h3{font-size:clamp(22px,6vw,35px);margin:24px auto;text-shadow:none;color:var(--gold);transform:none}
+.nb-lotto-earned{position:absolute;top:44%;width:100%;left:0;pointer-events:none;color:#fff4b8;font:400 44px/1 'Anton',Impact,sans-serif;text-shadow:0 3px 4px #461400;animation:nb-lotto-earn 2s both}
+.nb-lotto-status{display:grid;justify-items:center;gap:14px;padding-block:28px 8px}
+.nb-lotto-status>svg{color:var(--gold)}
+.nb-lotto-status p{max-width:31ch;margin:0;font-size:16px;line-height:1.45}
+.nb-lotto-status button{margin:0}
+/* 翻页栏留在可见位置，长列表也能直接切换。 */
+.nb-lotto-pagination{position:sticky;z-index:1;top:-18px;margin:12px 0 6px;padding:6px 0;background:#590b1b}
+.nb-lotto-grid{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;animation:nb-lotto-reveal .2s ease-out both}
+.nb-lotto-grid li{border-radius:17px;padding:5px;background:var(--paper);color:#28150d;font-size:14px;font-weight:850;line-height:1.16;display:flex;flex-direction:column}
+.nb-lotto-grid li>span:last-child{display:grid;place-items:center;padding:5px 2px 3px;flex:1;overflow-wrap:anywhere}
+/* 小屏压缩网格间距，保留奖品名称和分页操作。 */
+@media(max-width:540px){
+    .nb-lotto-panel{padding:13px 14px 18px;border-radius:23px}
+    .nb-lotto-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    .nb-lotto-grid li{font-size:12px;padding:4px}
+    .nb-lotto-pagination{font-size:13px;top:-13px}
+    .nb-lotto-pagination nav{gap:5px}
+    .nb-lotto-title{font-size:37px}
+}
+/* 横屏高度不足时调整宝箱和列表占用。 */
+@media(max-height:520px) and (orientation:landscape){
+    .nb-lotto-orbit{width:min(28vh,150px)}
+    .nb-lotto-title{font-size:30px}
+    .nb-lotto-description,.nb-lotto-link,.nb-lotto-orbit{margin-block:4px}
+}
+@keyframes nb-lotto-rotate{to{transform:rotate(360deg)}}
+@keyframes nb-lotto-hover{50%{transform:translateY(-7px)}}
+@keyframes nb-lotto-shake{from{transform:rotate(-5deg) scale(1.02)}to{transform:rotate(6deg) scale(.97)}}
+@keyframes nb-lotto-shine{from{opacity:.32}to{opacity:1}}
+@keyframes nb-lotto-reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes nb-lotto-earn{0%{opacity:0;transform:translateY(28px)}30%,70%{opacity:1}100%{opacity:0;transform:translateY(-70px)}}
+/* 跟随系统的减少动态效果偏好。 */
+@media(prefers-reduced-motion:reduce){
+    .nb-lotto-panel *,.nb-lotto-panel *::before,.nb-lotto-panel *::after{animation:none!important;transition:none!important}
+}

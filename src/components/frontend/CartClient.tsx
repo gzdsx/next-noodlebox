@@ -1,64 +1,96 @@
+// 购物车页面负责区分加载中、空购物车和可结账状态，并处理整车清空。
 'use client';
 
-import React from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ShoppingBag } from 'lucide-react';
-import { useCart } from '@/contexts/CartContext';
-import { useTranslations } from '@/contexts/LocaleContext';
-import CartItemRow from '@/components/frontend/CartItemRow';
-import CartSummary from '@/components/frontend/CartSummary';
+import {ArrowRight, ShoppingBag, Trash2} from 'lucide-react';
+import {useCart} from '@/contexts/CartContext';
+import {refreshPoints} from '@/contexts/PointsContext';
+import {useTranslations} from '@/contexts/LocaleContext';
+import CartItemRow from './CartItemRow';
+import CartSummary from './CartSummary';
+import {OrderNote, useOrderNote} from './OrderNote';
+import './order.css';
 
 export default function CartClient() {
-    const { items, clearCart } = useCart();
+    const {items, totalItems, cartReady, removeItem, reloadCart} = useCart();
     const {t} = useTranslations('ecommerce');
+    const [confirmClear, setConfirmClear] = useState(false);
+    const [clearing, setClearing] = useState(false);
+    const hadItems = useRef(false);
+    const note = useOrderNote();
+    const edit = note.edit;
 
-    if (items.length === 0) {
+    // 只有已装有商品的购物车变空时才清除备注，避免首次加载误删草稿。
+    useEffect(() => {
+        if (!cartReady) return;
+        if (hadItems.current && !items.length) {
+            edit('');
+            setConfirmClear(false);
+        }
+        hadItems.current = !!items.length;
+    }, [items.length, edit, cartReady]);
+
+    // 逐件等待删除结果，使已经完成的删除与剩余商品分开处理。
+    async function emptyCart() {
+        if (clearing) return;
+        setClearing(true);
+        try {
+            for (const item of items) {
+                if (item.id != null) await removeItem(item.id);
+            }
+        } finally {
+            // 即使部分商品删除失败，也要重新核实积分余额。
+            if (items.some(item => item.purchase_via === 'point')) refreshPoints();
+            await reloadCart();
+            setClearing(false);
+        }
+    }
+
+    // 数据尚未加载完时先显示等待状态，避免空购物车一闪而过。
+    if (!cartReady || clearing) return (
+        <section className="nb-order nb-order-empty">
+            <p role="status">{clearing ? 'Clearing your cart…' : 'Loading your cart…'}</p>
+        </section>
+    );
+
+    if (!items.length) {
         return (
-            <div className="max-w-7xl mx-auto px-4 py-16 text-center">
-                <EmptyState
-                    icon={ShoppingBag}
-                    description={t('cart.empty')}
-                >
-                    <Link href="/shop">
-                        <Button size="lg">{t('cart.startShopping')}</Button>
-                    </Link>
-                </EmptyState>
-            </div>
+            <section className="nb-order nb-order-empty">
+                <div className="nb-order-bag"><ShoppingBag size={56} strokeWidth={1.7}/></div>
+                <h1>{t('cart.empty')}</h1>
+                <Link className="nb-order-cta" href="/shop">{t('cart.startShopping')}<ArrowRight size={20}/></Link>
+            </section>
         );
     }
 
     return (
-        <div className="max-w-360 mx-auto px-4 py-6">
-            <div className={'h-24'}></div>
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold">{t('cart.title')}</h1>
-                <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={clearCart}>{t('cart.deleteSelected')}</Button>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2">
-                    <div className="rounded-xl border border-gray-100 p-4">
-                        <div className="hidden sm:flex items-center gap-4 pb-3 border-b border-gray-200 text-xs uppercase tracking-wide">
-                            <span className="w-20">{t('product.productItem')}</span>
-                            <span className="flex-1"/>
-                            <span className="w-16 text-center">{t('product.price')}</span>
-                            <span className="w-34 text-center">{t('cart.quantity')}</span>
-                            <span className="w-20 text-right">{t('cart.subtotal')}</span>
-                            <span className="w-8"/>
+        <section className="nb-order">
+            <div className="nb-order-shell">
+                <div className="nb-order-head">
+                    <h1>{t('cart.title')}<span>{totalItems}</span></h1>
+                    {confirmClear ? (
+                        <div className="nb-order-confirm">
+                            <button type="button" onClick={() => setConfirmClear(false)}>Cancel</button>
+                            <button type="button" onClick={emptyCart}>Empty cart</button>
                         </div>
-                        {items.map((item) => (
-                            <CartItemRow key={`cart-item-${item.id}`} item={item}/>
-                        ))}
-                    </div>
+                    ) : (
+                        <button className="nb-order-clear" type="button" onClick={() => setConfirmClear(true)}>
+                            <Trash2 size={16}/>Clear cart
+                        </button>
+                    )}
                 </div>
-                <div className="lg:col-span-1">
-                    <div className="sticky top-20">
-                        <CartSummary/>
+                <div className="nb-order-cols">
+                    <div className="nb-order-paper">
+                        <ul className="nb-order-items">
+                            {items.map(item => <CartItemRow key={item.id} item={item}/>)}
+                        </ul>
+                        <OrderNote note={note}/>
                     </div>
+                    <CartSummary/>
                 </div>
             </div>
-        </div>
+        </section>
     );
 }
+

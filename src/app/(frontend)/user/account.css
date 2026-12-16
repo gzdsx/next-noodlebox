@@ -1,0 +1,66 @@
+/* 会员中心的导航、个人资料、积分和订单样式。规则限定在会员页容器内，避免影响点餐界面。 */
+.nb-user{
+    --berry:#761330;--paper:#fff8e9;--ink:#2b1b10;--line:#ead9c2;
+    min-height:72vh;padding:clamp(20px,4vw,48px) 18px 72px;
+    background:var(--paper);color:var(--ink);font:400 16px/1.5 'DM Sans',system-ui,sans-serif;
+}
+/* 桌面布局将导航固定在左侧，右侧内容允许收缩以容纳长商品名。 */
+.nb-user-frame{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start;gap:clamp(26px,4vw,56px);width:min(100%,1080px);margin:auto}
+.nb-user-nav{display:grid;gap:4px;padding:7px;border-radius:22px;border:1px solid var(--line);background:#fffdfa}
+.nb-user-nav a{min-width:0;display:flex;align-items:center;gap:10px;padding:14px 18px;border-radius:16px;color:#523d2d;font-weight:750}
+.nb-user-nav a:hover{background:#ffefd5}
+.nb-user-nav a[aria-current]{background:var(--berry);color:#fff7e2}
+.nb-user-nav svg{flex-shrink:0}
+.nb-user-page{min-width:0}
+.nb-user h1,.nb-user h2{color:var(--ink);font-family:'Anton',Impact,sans-serif;font-weight:400;text-transform:uppercase;line-height:1.13}
+.nb-user h1{font-size:clamp(34px,4.4vw,52px);margin:0 0 23px}
+.nb-user h2{font-size:26px;margin:0 0 15px}
+.nb-user-panel,.nb-user-orders>.space-y-4>.rounded-xl{display:block;color:var(--ink);background:#fffefa;padding:clamp(17px,3vw,30px);margin-top:19px;border-radius:23px;border:1px solid var(--line);box-shadow:0 3px 0 #461f1009}
+.nb-user-panel input{background:#fffcf6;color:var(--ink);font-size:16px;border:1px solid #d5bda2;min-height:44px}
+.nb-user-panel label{font-size:15px;color:#4e3929;font-weight:740}
+.nb-user-profile [data-slot=avatar-fallback]{background:#ffdda0;color:var(--berry)}
+.nb-user-profile [data-slot=card-content]{padding:0}
+.nb-user-profile h3{overflow-wrap:anywhere}
+/* 给积分数字和抽奖入口分别留出空间，长余额允许换行。 */
+.nb-user-balance{display:flex;align-items:center;justify-content:space-between;gap:9px;overflow:hidden;padding:clamp(18px,3.8vw,40px);border-radius:26px;background:radial-gradient(circle at 81% 44%,#cc3b3b,#8d142c 33%,#530817 94%);color:var(--paper)}
+.nb-user-balance>div{min-width:0}
+.nb-user-balance span,.nb-user-balance a,.nb-user-profile button[type=submit],.nb-user-referral button,.nb-user-orders>.space-y-4>.rounded-xl button{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
+.nb-user-balance strong{display:block;font:400 clamp(36px,6.6vw,78px)/1.16 'Anton',Impact,sans-serif;color:#ffe4a0;overflow-wrap:anywhere;margin:7px 0 16px;font-variant-numeric:tabular-nums}
+.nb-user-balance small{font-size:42%;text-transform:uppercase}
+.nb-user-balance a,.nb-user-profile button[type=submit],.nb-user-referral button,.nb-user-orders>.space-y-4>.rounded-xl button{border:2px solid #351b0b;color:var(--ink);background:linear-gradient(100deg,#ffe4a0,#ffc463);padding:10px 19px;min-height:44px;border-radius:999px;box-shadow:0 3px 0 #361807}
+.nb-user-referral button{border-radius:0 12px 12px 0;box-shadow:none}
+.nb-user-balance button{width:28%;min-width:100px;max-width:180px;font-weight:850;font-size:15px;color:#fff4d0;white-space:nowrap;cursor:pointer}
+.nb-user-balance .nb-lotto-art{width:100%;margin-bottom:5px;filter:drop-shadow(0 8px 8px #2c021160);transition:transform .28s}
+/* 只在支持悬停且顾客没有要求减弱动态效果时使用宝箱动画。 */
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.nb-user-balance button:hover svg{transform:translateY(-5px) rotate(6deg)}}
+/* 积分明细按变动方向区分文字颜色，数值列保持对齐。 */
+.nb-user-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.nb-user-entry:last-child{border-bottom:0;padding-bottom:0}
+.nb-user-entry time{display:block;color:#78624b;font-size:13px;font-weight:500;margin-top:3px}
+.nb-user-entry strong{font-variant-numeric:tabular-nums;color:#ab2e16;flex-shrink:0}
+.nb-user-entry strong[data-positive=true]{color:#145c42}
+/* 调整旧订单组件的浅色文字，使其在米色背景上仍清晰。 */
+.nb-user-orders :is(.text-gray-300,.text-gray-200,.text-muted-foreground){color:#6a503c}
+.nb-user-orders [class*="text-[#6eacb1]"]{color:#215841}
+.nb-user-orders [class*="text-[#f19e39]"]{color:#963109}
+.nb-user-orders .border-t{border-color:var(--line);gap:10px;flex-wrap:wrap}
+.nb-user-orders .grow{min-width:0;overflow-wrap:anywhere}
+.nb-user-orders .grow+p{white-space:nowrap}
+.nb-user-orders img{min-width:64px}
+.nb-user [data-slot=pagination] ul{flex-wrap:wrap;justify-content:center}
+.nb-user [data-slot=pagination] [aria-current]{border-color:#b98768;background:#ffe4a0;color:var(--ink)}
+/* 窄屏把侧栏移到顶部，三项导航均分一行。 */
+@media(max-width:780px){
+    .nb-user{padding:16px 12px 42px}
+    .nb-user-frame{grid-template-columns:minmax(0,1fr);gap:23px}
+    .nb-user-nav{grid-template-columns:repeat(3,minmax(0,1fr));border-radius:18px;padding:4px;gap:2px}
+    .nb-user-nav a{flex-direction:column;justify-content:center;padding:8px 1px;line-height:1.15;gap:4px;font-size:13px;border-radius:14px;text-align:center}
+    .nb-user h1{margin-bottom:16px}
+    .nb-user-balance span,.nb-user-balance a{font-size:14px;gap:4px}
+    .nb-user-balance a{padding:8px 12px}
+    .nb-user-balance button{min-width:86px;font-size:13px}
+    .nb-user-orders img{width:64px;height:64px}
+    .nb-user-orders .items-start{gap:9px}
+}
+/* 极窄屏只隐藏装饰图标，保留余额和可点击的文字。 */
+@media(max-width:365px){.nb-user-balance span svg,.nb-user-balance a svg:last-child{display:none}}

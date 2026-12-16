@@ -1,0 +1,97 @@
+/* 配送范围页的专用样式，分别布局门店介绍、运费表和自取说明。 */
+.page {
+    --ink: #2a1b10;
+    --wine: #76142f;
+    --paper: #fff8e9;
+    --gold: #ffda90;
+    background: var(--paper);
+    color: var(--ink);
+    font: 500 16px/1.5 DM, system-ui, sans-serif;
+    min-height: calc(80svh - var(--nbf-head, 82px));
+    padding: clamp(24px, 4vw, 68px) 5% clamp(44px, 6vw, 88px);
+}
+/* 宽屏将介绍和价目表分栏显示，外层限制内容宽度。 */
+.wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+    gap: clamp(18px, 2vw, 28px);
+    max-width: 1220px;
+    margin-inline: auto;
+}
+.page :is(h1,h2,p) {margin: 0}
+.page :is(h1,h2) {font: 400 clamp(30px, 3vw, 44px)/1.12 Anton, Impact, sans-serif; text-transform: uppercase}
+.page a {display: inline-flex; gap: 8px; align-items: center; font-weight: 800; min-height: 44px; text-underline-offset: 4px; touch-action: manipulation}
+.page a:focus-visible {outline: 3px solid currentColor; outline-offset: 4px}
+.page svg {flex-shrink: 0}
+/* 介绍区单独控制标题、定位图标和菜单入口的尺寸。 */
+.intro {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    border-radius: 26px;
+    padding: clamp(26px, 3.2vw, 48px);
+    background: radial-gradient(ellipse at 87% 20%, #216f5e, transparent 70%), linear-gradient(140deg, #13473a, #07231c);
+    color: var(--paper);
+}
+.eyebrow {color: var(--gold); display: flex; align-items: center; gap: 7px; font-size: 13px; letter-spacing: .07em; font-weight: 800; text-transform: uppercase}
+.title {position: relative; width: 100%; margin: 20px 0}
+.title h1 {font-size: clamp(62px, 7vw, 107px); font-size: min(24cqi, 111px); line-height: 1.05}
+.title h1 span {display: block; color: var(--gold)}
+.title svg {position: absolute; width: 44%; bottom: 1%; right: 0; color: var(--gold); filter: drop-shadow(2px 3px #001c1470)}
+.intro p {max-width: 34ch; font-size: clamp(16px, 1.22vw, 18px); text-wrap: pretty}
+.intro .menu {
+    min-height: 49px;
+    padding: 9px 23px;
+    margin-top: 24px;
+    gap: 18px;
+    border-radius: 99px;
+    background: var(--gold);
+    box-shadow: 0 3px 0 #031710;
+    color: var(--ink);
+    text-decoration: none;
+}
+.intro .menu:hover {background: #ffe8ae}
+.intro .menu:focus-visible {outline-color: white}
+/* 费用列靠右并使用等宽数字，区域名较长时优先让文字换行。 */
+.prices {
+    grid-area: 1 / 2 / span 2;
+    align-self: stretch;
+    border-radius: 26px;
+    border: 1px solid #e6ceb0;
+    background: #fffdf7;
+    padding: clamp(22px, 2.6vw, 38px);
+}
+.prices table {width: 100%; margin-top: 20px; border-collapse: collapse}
+.prices th {font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; text-align: left; color: #79513d; padding-bottom: 8px; border-bottom: 2px solid #35281b}
+.prices td {border-bottom: 1px solid #eddcc1; padding-block: 13px; font-weight: 600; vertical-align: middle}
+.prices :is(th,td):last-child {padding-left: 16px; text-align: right; white-space: nowrap}
+.prices td:last-child {color: var(--wine); font-size: 19px; font-variant-numeric: tabular-nums; font-weight: 850}
+.prices p {margin-top: 20px}
+.contact {margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; font-size: 15px}
+.contact a,.collection a {color: var(--wine); text-decoration: underline}
+.collection {align-self: center; padding: 2px clamp(4px, 1vw, 15px)}
+.collection div {display: flex; align-items: center; gap: 10px}
+.collection h2 {font-size: 28px}
+.collection p {margin-top: 10px}
+/* 窄屏改为纵向浏览，隐藏装饰图标，为地点和价格保留空间。 */
+@media (max-width: 860px) {
+    .page {padding: 20px 4% calc(50px + env(safe-area-inset-bottom))}
+    .wrap {grid-template-columns: minmax(0, 1fr); max-width: 650px}
+    .intro,.prices {border-radius: 20px}
+    .intro {padding: clamp(18px, 5vw, 30px)}
+    .intro p {font-size: 15px; max-width: none}
+    .eyebrow {font-size: 12px}
+    .title {margin: 15px 0 12px}
+    .title h1 {font-size: clamp(38px, 10vw, 78px); font-size: 12.5cqi}
+    .title h1 span {display: inline}
+    .title svg {display: none}
+    .intro .menu {min-height: 44px; margin-top: 17px; padding: 8px 18px; font-size: 15px}
+    .prices {grid-area: auto; padding: clamp(16px, 4.5vw, 26px)}
+    .prices table {font-size: 15px; margin-top: 15px}
+    .prices td {padding-block: 12px}
+    .prices td:last-child {font-size: 17px; padding-left: 10px}
+    .contact {margin-top: 12px}
+    .collection {padding: 7px 10px}
+}

@@ -1,95 +1,231 @@
-'use client'
+// 抽奖弹层管理奖品列表、抽奖请求、结果展示和领取后的同步。
+'use client';
 
-import {useState} from "react";
-import {Spinner} from "@/components/ui/spinner";
-import LotteryPrizeClient from "@/components/frontend/LotteryPrizeClient";
-import LotteryChestBox from "@/components/frontend/LotteryChestBox";
-import {toast} from "sonner";
-import {useCart} from "@/contexts/CartContext";
-import {X} from "lucide-react";
-import {useSession} from "next-auth/react";
-import {getLotteryResult} from "@/actions/lottery";
+import {useEffect, useRef, useState} from 'react';
+import {Dialog} from 'radix-ui';
+import {ChevronLeft, ChevronRight, Coins, Gift, X} from 'lucide-react';
+import {useSession} from 'next-auth/react';
+import {toast} from 'sonner';
+import {useCart} from '@/contexts/CartContext';
+import {useMemberPoints, refreshPoints} from '@/contexts/PointsContext';
+import {getLotteryResult} from '@/actions/lottery';
+import LotteryChestBox from './LotteryChestBox';
+import LotteryPrizeClient, {plainText, prizeName, PrizeArt, type LotteryPrize} from './LotteryPrizeClient';
+import {getLotteryPrizes, type PublicPrize} from '@/experience/prizes';
+import './Lottery.css';
 
-const LotteryOverlayer = ({settings, onClose}: { settings: Record<string, string>, onClose?: () => void }) => {
-    const {reloadCart} = useCart();
-    const session = useSession();
-    const [loading, setLoading] = useState(false);
-    const [prize, setPrize] = useState<Record<string, string | number>>({});
-    const [showPrize, setShowPrize] = useState(false);
-    const [showPoints, setShowPoints] = useState(false);
-    const [error, setError] = useState('');
+// 每页展示十二件奖品，奖池内容随接口返回更新。
+const perPage = 12;
 
-    const getPrize = async () => {
-        if (session.status === 'authenticated') {
-            try {
-                setLoading(true);
-                const response = await getLotteryResult();
-                setPrize({...response.data});
-                setShowPrize(true);
-                session.update({...session.data, updatedAt: new Date().toISOString()});
-            } catch (e) {
-                setError((e as Error).message);
-            } finally {
-                setLoading(false);
-            }
-        } else {
-            window.location.href = '/auth/login?redirect=' + encodeURIComponent(window.location.origin + window.location.pathname);
-        }
+type PrizeState = PublicPrize[] | 'busy' | 'failed';
+
+function PrizeList({catalogue, onRetry, onBack}: {
+    catalogue: PrizeState;
+    onRetry: () => void;
+    onBack: () => void;
+}) {
+    const items = Array.isArray(catalogue) ? catalogue : [];
+    const [active, setActive] = useState(0);
+    const total = Math.ceil(items.length / perPage);
+    const page = Math.max(0, Math.min(total - 1, active));
+    const section = useRef<HTMLDivElement>(null);
+    const start = useRef<{x: number; y: number} | null>(null);
+    // 换页后回到奖品列表顶部，避免停在上一页的滚动位置。
+    const move = (delta: number) => {
+        const to = page + delta;
+        if (to < 0 || to >= total) return;
+        setActive(to);
+        const panel = section.current?.closest('.nb-lotto-panel');
+        if (panel) panel.scrollTop = 0;
+    };
+
+    // 列表读取失败与没有奖品分别提示，方便顾客判断是否重试。
+    if (!items.length) {
+        const failed = catalogue === 'failed';
+        return (
+            <div className="nb-lotto-status">
+                <Gift size={36} aria-hidden="true"/>
+                <p role={failed ? 'alert' : 'status'}>
+                    {failed ? 'We couldn’t load the prizes. Please try again.'
+                        : catalogue === 'busy' ? 'Loading prizes…' : 'No prizes are available right now.'}
+                </p>
+                {failed && <button type="button" className="nb-lotto-cta" onClick={onRetry}>Retry</button>}
+                <button type="button" className="nb-lotto-link" onClick={onBack}><ChevronLeft/>Back to chest</button>
+            </div>
+        );
     }
 
     return (
-        <>
-            <div
-                className={'fixed top-0 left-0 w-full h-full z-60 bg-black flex flex-col items-center justify-center text-white'}>
-                <h2 className={'text-center text-3xl'} dangerouslySetInnerHTML={{__html: settings.name}}></h2>
-                <p className={'text-gray-200 text-center'} dangerouslySetInnerHTML={{__html: settings.description}}></p>
-                {
-                    error && (
-                        <p className={'text-red-500 text-center mt-4'}>{error}</p>
-                    )
-                }
-                <LotteryChestBox onOpened={getPrize}/>
-                <div onClick={() => onClose?.()}
-                     className={'absolute top-0 right-0 z-100 p-6 cursor-pointer hover:bg-gray-100/50'}>
-                    <X size={24}/>
-                </div>
+        <div ref={section} className="nb-lotto-list" onKeyDown={event => {
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                move(event.key === 'ArrowRight' ? 1 : -1);
+            }
+        }}>
+            <div className="nb-lotto-pagination">
+                <span>Prizes · {items.length}</span>
+                {total > 1 && <nav aria-label="Prize pages">
+                    <button onClick={() => move(-1)} disabled={!page} aria-label="Previous prizes" type="button"><ChevronLeft/></button>
+                    <span aria-live="polite">{page + 1} / {total}</span>
+                    <button onClick={() => move(1)} disabled={page === total - 1} aria-label="Next prizes" type="button"><ChevronRight/></button>
+                </nav>}
             </div>
-            {
-                showPrize && (
-                    <LotteryPrizeClient
-                        prize={prize}
-                        settings={settings}
-                        onPick={() => {
-                            setShowPrize(false);
-                            if (prize.type === 'product') {
-                                reloadCart();
-                                toast.success(`The prize ${prize.name} has been added to your cart!`);
-                            }
-
-                            if (prize.type === 'point') {
-                                setShowPoints(true);
-                                setTimeout(() => {
-                                    setShowPoints(false);
-                                }, 2000);
-                            }
-                        }}
-                    />
-                )
-            }
-            {
-                showPoints && (
-                    <div className={'lotter-points-animate'}>+{prize.points}</div>
-                )
-            }
-            {
-                loading && (
-                    <div className={'fixed top-0 left-0 w-full h-full z-100 flex items-center justify-center bg-black/40'}>
-                        <Spinner size={'lg'}/>
-                    </div>
-                )
-            }
-        </>
+            <ul key={page} className="nb-lotto-grid" aria-label="Prize list"
+                onTouchStart={e => {
+                    const t = e.touches[0];
+                    start.current = e.touches.length === 1 ? {x: t.clientX, y: t.clientY} : null;
+                }}
+                onTouchCancel={() => {start.current = null;}}
+                onTouchEnd={e => {
+                    const t = e.changedTouches[0], from = start.current;
+                    start.current = null;
+                    if (!from || !t) return;
+                    const x = t.clientX - from.x, y = t.clientY - from.y;
+                    if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.4) move(x < 0 ? 1 : -1);
+                }}>
+                {items.slice(page * perPage, (page + 1) * perPage).map(item => (
+                    <li key={item.id}>
+                        <PrizeArt item={item}/>
+                        <span>{prizeName(item)}</span>
+                    </li>
+                ))}
+            </ul>
+            <button type="button" className="nb-lotto-link" onClick={onBack}><ChevronLeft/>Back to chest</button>
+        </div>
     );
-};
+}
 
-export default LotteryOverlayer;
+export default function LotteryOverlayer({settings, onClose}: {
+    settings: Record<string, string>;
+    onClose?: () => void;
+}) {
+    const session = useSession();
+    const {reloadCart} = useCart();
+    const [loading, setLoading] = useState(false);
+    const [result, setResult] = useState<LotteryPrize | null>(null);
+    const [catalogue, setCatalogue] = useState<PrizeState | null>(null);
+    const list = catalogue !== null;
+    const request = useRef(0);
+    const [error, setError] = useState('');
+    const [pointsWon, setPointsWon] = useState(0);
+    const pending = useRef(false);
+    const accepting = useRef(false);
+    const signedIn = session.status === 'authenticated';
+    const {summary, check} = useMemberPoints();
+    const balance = summary?.points;
+    useEffect(() => { check(); }, [check]);
+    const enabled = settings.enable === 'yes';
+    const price = plainText(String(settings.price ?? ''));
+    // 用请求序号忽略旧结果，避免较慢的响应覆盖后来打开的列表。
+    async function openList() {
+        const id = ++request.current;
+        setCatalogue('busy');
+        try {
+            const response = await getLotteryPrizes();
+            if (request.current === id) setCatalogue(response.ok ? response.items : 'failed');
+        } catch {
+            if (request.current === id) setCatalogue('failed');
+        }
+    }
+
+    function backToChest() {
+        request.current++;
+        setCatalogue(null);
+    }
+
+    useEffect(() => {
+        if (!pointsWon) return;
+        const id = window.setTimeout(() => setPointsWon(0), 2000);
+        return () => window.clearTimeout(id);
+    }, [pointsWon]);
+
+    // 先确认登录和请求状态，同一次点击只提交一次开奖请求。
+    const draw = async () => {
+        if (!enabled || pending.current || result) return;
+        if (!signedIn) {
+            window.location.assign('/auth/login?redirect=' + encodeURIComponent(window.location.pathname + window.location.search));
+            return;
+        }
+        pending.current = true;
+        setLoading(true);
+        setError('');
+        setPointsWon(0);
+        try {
+            const response = await getLotteryResult();
+            if (!response?.data || typeof response.data !== 'object') {
+                setError(plainText(settings.not_winning_text) || 'Check your points and cart before trying again.');
+                return;
+            }
+            accepting.current = false;
+            setResult({...response.data});
+            void session.update({updatedAt: new Date().toISOString()}).catch(() =>
+                toast.error('Refresh your account to see your latest balance.'));
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Check your points and cart before trying again.');
+        } finally {
+            // 开奖结束后重新获取实际余额，避免客户端猜测扣分或中奖积分。
+            refreshPoints();
+            pending.current = false;
+            setLoading(false);
+        }
+    };
+
+    // 根据奖品类别更新商品或积分显示，确认结果时不重复扣分。
+    const accept = () => {
+        if (!result || accepting.current) return;
+        accepting.current = true;
+        if (result.type === 'product') {
+            void reloadCart();
+            toast.success('The prize ' + prizeName(result) + ' has been added to your cart!');
+        } else if (result.type === 'point') {
+            setPointsWon(Number(result.points) || 0);
+        }
+        setResult(null);
+    };
+
+    // 关闭弹层时按当前展示阶段清理状态。
+    function close() {
+        if (pending.current) return;
+        if (result) return accept();
+        if (list) return backToChest();
+        onClose?.();
+    }
+
+    const title = result ? plainText(settings.winning_text) || 'You won!'
+        : list ? 'Prize list' : plainText(settings.name) || 'Lucky Draw';
+    const cost = price && Number.isFinite(Number(price)) ? Number(price).toLocaleString('en-IE') + ' pts' : price;
+    const label = !enabled ? 'Draw unavailable' : !signedIn ? 'Log in to play'
+        : cost ? 'Open for ' + cost : 'Open chest';
+
+    return (
+        <Dialog.Root open onOpenChange={open => {if (!open) close();}}>
+            <Dialog.Portal>
+                <Dialog.Overlay className="nb-lotto-overlay"/>
+                <Dialog.Content className="nb-lotto-panel" data-mode={list ? 'list' : result ? 'winner' : 'play'}>
+                    <div className="nb-lotto-top">
+                        <span><Coins size={17}/>{signedIn && balance != null && balance !== '' && Number.isFinite(Number(balance))
+                            ? Number(balance).toLocaleString('en-IE') + ' pts' : 'Noodle Box'}</span>
+                        <button type="button" onClick={close} disabled={loading}
+                                aria-label={result ? 'Collect prize' : list ? 'Back to chest' : 'Close Lucky Draw'}><X size={21}/></button>
+                    </div>
+                    <Dialog.Title className="nb-lotto-title">{title}</Dialog.Title>
+                    <Dialog.Description className="nb-lotto-description">
+                        {result ? 'Your prize' : list ? 'Available rewards'
+                            : plainText(settings.description) || (enabled && cost ? cost + ' per draw' : '')}
+                    </Dialog.Description>
+                    {error && !list && <p role="alert" className="nb-lotto-error">{error}</p>}
+                    {result ? <LotteryPrizeClient prize={result} settings={settings} onPick={accept}/>
+                        : list ? <PrizeList catalogue={catalogue} onBack={backToChest} onRetry={openList}/>
+                        : <>
+                            <LotteryChestBox onOpened={draw} signedIn={signedIn} loading={loading}
+                                             enabled={enabled && session.status !== 'loading'} label={label}/>
+                            {pointsWon > 0 && <span role="status" className="nb-lotto-earned">+{pointsWon} pts</span>}
+                            <button className="nb-lotto-link" type="button" disabled={loading} onClick={openList}>
+                                <Gift size={18}/>View prizes<ChevronRight size={16}/>
+                            </button>
+                        </>}
+                </Dialog.Content>
+            </Dialog.Portal>
+        </Dialog.Root>
+    );
+}

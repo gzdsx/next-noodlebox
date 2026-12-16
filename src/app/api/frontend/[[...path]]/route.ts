@@ -1,19 +1,23 @@
+// 浏览器与原业务接口之间的同站转发入口。沿用服务端登录会话并保留后端返回的状态码和错误详情。
 import {NextRequest, NextResponse} from 'next/server';
 import {headers as getHeaders} from "next/headers";
 import {auth} from "@/auth";
 
 // 定义真实的后端基础地址
+// 转发目标取自部署环境，未配置时沿用正式站接口。
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'https://www.noodlebox.ie/api';
 
 async function handleProxy(request: NextRequest, {params}: { params: { path?: string[] } }) {
     // 1. 拼接目标 URL
     // 将前端请求的 /api/foo/bar 转换为后端地址的 /foo/bar
+    // 保留请求路径和查询串，分页、搜索等参数可直接传给原接口。
     const requestParams = await params;
     const path = requestParams.path?.join('/') || '';
     const queryString = request.nextUrl.search;
     const targetUrl = `${BACKEND_URL}/${path}${queryString}`;
 
     //console.log('tagetUrl', targetUrl);
+    // 由服务端从当前会话取访问令牌，只在存在令牌时加入认证头。
     const session = await auth();
     const token = (session as any)?.accessToken;
     const headerStore = await getHeaders();
@@ -26,10 +30,14 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
         headers.set('Authorization', `Bearer ${token}`);
     }
 
+    // Ask Laravel for field errors instead of a redirect to an HTML page.
+    // 注册接口请求 JSON 响应，便于把重复邮箱等字段错误交给表单显示。
+    if (path === 'auth/register') headers.set('Accept', 'application/json');
     const contentType = request.headers.get('content-type');
     if (contentType) headers.set('content-type', contentType);
 
     // 2. 准备转发的 Request 选项
+    // 保留原请求方法并禁止缓存，避免购物车和会员数据复用旧响应。
     const requestOptions: RequestInit = {
         method: request.method,
         // 强制不缓存，确保每次请求都到达后端
@@ -37,6 +45,7 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
         headers
     };
 
+    // 带请求体的方法按原字节流转发，保留表单上传和 JSON 的编码方式。
     if (!['GET', 'HEAD'].includes(request.method)) {
         // 获取原始 Body 字节流
         (requestOptions as any).body = await request.body;
@@ -48,6 +57,7 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
     try {
         const backendResponse = await fetch(targetUrl, requestOptions);
         // 4. 将后端的响应（包括状态码、Header、Body）原样返回给前端
+        // 请求库已处理压缩，移除旧长度与传输编码信息，防止浏览器再次解压。
         const responseHeaders = new Headers(backendResponse.headers);
         // 【关键步骤】移除导致解析错误的 Header
         // 因为 fetch 已经帮你解压了，所以必须删掉这两个字段
@@ -55,6 +65,7 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
         responseHeaders.delete('content-encoding');
         responseHeaders.delete('transfer-encoding');
 
+        // 按字节传回结果，保留原接口返回的成功或失败状态码。
         const arrayBuffer = await backendResponse.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
         return new NextResponse(buffer, {

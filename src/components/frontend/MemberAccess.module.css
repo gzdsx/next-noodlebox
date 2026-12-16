@@ -1,0 +1,304 @@
+/* 登录与注册页面共用的版式、表单控件及错误提示样式。 */
+.stage {
+    --ink: #27170e;
+    --wine: #8c0f1d;
+    --yellow: #ffce58;
+    --cream: #fff8e9;
+    --line: #d7bda0;
+    --display: Anton, Impact, 'Arial Narrow', sans-serif;
+    min-height: calc(100svh - var(--bar, 0px));
+    display: grid;
+    place-items: center;
+    padding: clamp(24px, 5vw, 72px) 20px;
+    color: var(--ink);
+    background-color: #fae9ce;
+    background-image: radial-gradient(#8d380f15 .9px, transparent .9px);
+    background-size: 9px 9px;
+    font: 500 16px/1.4 DM, 'Segoe UI', sans-serif;
+}
+.stage * { box-sizing: border-box }
+.ticket {
+    min-width: 0;
+    width: min(100%, 980px);
+    display: grid;
+    grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr);
+    border-radius: 32px;
+    background: var(--cream);
+    border: 2px solid var(--ink);
+    box-shadow: 0 6px var(--ink), 0 20px 36px #4c100e1a;
+    overflow: hidden;
+}
+/* 单独安排品牌配图区域，避免挤压表单。 */
+.art {
+    isolation: isolate;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 42% 70%, #fa5025, #b31319 45%, #760522 85%, #450219);
+    color: var(--cream);
+}
+.art::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-conic-gradient(from 6deg at 50% 70%, #ff8a2812 0deg 7deg, transparent 7deg 14deg);
+    pointer-events: none;
+    z-index: -1;
+}
+.message {
+    width: 100%;
+    padding: 38px 10px 0;
+    text-align: center;
+    font: normal clamp(46px, 6.7vw, 74px)/1 var(--display);
+    text-transform: uppercase;
+    transform: rotate(-5deg);
+    text-shadow: 0 .05em #580819;
+    z-index: 1;
+}
+.message strong {
+    display: block;
+    font: normal 1.4em/.99 var(--display);
+    color: var(--yellow);
+}
+.pack {
+    position: relative;
+    width: 94%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin: 5% 0 7%;
+    color: #ffe192;
+}
+.pack img {
+    display: block;
+    position: relative;
+    width: 74%;
+    height: auto;
+    transform: rotate(9deg);
+    filter: drop-shadow(0 15px 11px #48010980);
+}
+.stars {position: absolute; inset: 0; width: 100%; height: 100%; animation: glimmer 5s ease-in-out infinite}
+.orbit {
+    position: absolute;
+    width: 91%;
+    height: 72%;
+    top: 16%;
+    left: 4.5%;
+    border: 1px solid #fff4ad85;
+    box-shadow: 0 0 0 16px #fa945b1a, 0 0 0 32px #fa945b1a;
+    border-radius: 50%;
+    transform: rotate(-19deg);
+}
+@keyframes glimmer {
+    0%, 100% { opacity: 1; transform: scale(1) }
+    50% { opacity: .63; transform: scale(.96) rotate(3deg) }
+}
+/* 跟随系统的减少动态效果设置。 */
+@media (prefers-reduced-motion: reduce) { .stars { animation: none } }
+.panel { align-self: center; min-width: 0; padding: clamp(28px, 4.2vw, 58px) }
+.eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--wine);
+    font-size: 12px;
+    letter-spacing: .11em;
+    font-weight: 850;
+    text-transform: uppercase;
+    margin: 0 0 10px;
+}
+.heading { color: var(--ink); margin: 0 0 24px; font: normal clamp(36px, 4.3vw, 52px)/1.12 var(--display); text-transform: uppercase }
+.tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background-color: #eddbc1;
+    padding: 4px;
+    border-radius: 99px;
+    margin-bottom: 20px;
+}
+.panel :is(button, input, select) { margin: 0; font: inherit; color: inherit; min-width: 0 }
+.panel :is(button, select, a) { cursor: pointer; touch-action: manipulation }
+.panel :is(button, a, input, select):focus-visible { outline: 3px solid #00625a; outline-offset: 3px }
+.panel button {
+    display:flex;
+    border: 0;
+    padding: 0 14px;
+    border-radius: 99px;
+    background-color: transparent;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 800;
+}
+.panel .tabs button {padding: 0 6px; min-height: 40px; font-size: 14px}
+.panel .tabs button[aria-pressed="true"] { background-color: var(--ink); color: var(--cream) }
+.form {display: grid; gap: 15px; min-width: 0; grid-template-columns: minmax(0, 1fr)}
+.form > div {min-width: 0}
+.form label {display: block; font-size: 14px; color: var(--ink); margin: 0 0 6px; font-weight: 800}
+/* 普通输入框与条款复选框分别设置样式。 */
+.form input:not([type="checkbox"]), .form select {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 13px;
+    background: #fffef9;
+    color: var(--ink);
+    border-radius: 13px;
+    border: 1px solid var(--line);
+    font-size: 16px;
+}
+.form input::placeholder { color: #786756 }
+.group {display: flex; gap: 8px; min-width: 0}
+.group select {flex: 0 0 92px}
+.group button {background-color: var(--ink); color: var(--cream); min-width: 96px; border-radius: 13px; flex-shrink: 0}
+/* 统一登录和注册的主要操作按钮。 */
+.panel .primary, .panel .social {
+    width: 100%;
+    background: linear-gradient(100deg, #ffe698, #ffc455);
+    box-shadow: 0 3px var(--ink);
+    border: 2px solid var(--ink);
+    min-height: 49px;
+    font-size: 17px;
+}
+.panel .social {background: white; box-shadow: none; font-size: 15px; border: 1px solid #b79874}
+.panel button:disabled { cursor: default; opacity: .64 }
+.panel .primary:not(:disabled):hover { background: #ffd05a }
+.panel .primary:not(:disabled):active { box-shadow: 0 1px var(--ink); transform: translateY(2px) }
+.error, .help {font-size: 14px; line-height: 1.45; color: #8c0f1d; margin: 0; overflow-wrap: anywhere}
+.help {color: #654d38}
+.panel .primary[aria-busy="true"] { opacity: 1; cursor: progress; background: #ffe4a0; color: var(--ink) }
+.spin { animation: access-spin .9s linear infinite }
+@keyframes access-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none } }
+.notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 11px 13px;
+    border: 1px solid #df9389;
+    border-radius: 13px;
+    background: #ffebe3;
+    color: #861523;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    scroll-margin-block: 96px;
+}
+.notice svg { flex: none; margin-top: 1px }
+.panel .notice a { display: block; width: fit-content; margin-top: 5px }
+.form input[aria-invalid="true"] { border-color: var(--wine); box-shadow: 0 0 0 1px var(--wine) }
+.links, .divider {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 12px;
+    margin: 16px 0;
+    font-size: 14px;
+    text-align: center;
+}
+.panel a, .panel .link {display: inline; padding: 0; min-height: 0; font-size: 14px; color: var(--wine); text-decoration: underline; text-underline-offset: 3px; font-weight: 800}
+.panel .link {min-height: 28px}
+.panel .tabs button {scroll-margin-top: 96px}
+.panel .link[aria-expanded="true"] {text-decoration-thickness: 2px}
+/* 登录帮助与错误提示靠近输入区，便于发现。 */
+.recovery {
+    margin: 0 0 16px;
+    padding: 15px;
+    background: #ffefd0;
+    border: 1px solid #d5ab70;
+    border-radius: 16px;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    scroll-margin: 138px 0 calc(92px + env(safe-area-inset-bottom));
+}
+.recovery[hidden] {display: none}
+.recovery strong {display: block; font-size: 15px; font-weight: 800}
+.recovery p {margin: 6px 0 0}
+.panel .recovery button {width: 100%; margin: 12px 0; background: var(--ink); color: var(--cream)}
+.panel .recovery button:hover {background: var(--wine)}
+.divider {font-size: 13px; color: #60432f}
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line) }
+.social + .help { text-align: center; margin: 9px auto 0; max-width: 35ch; font-size: 13px }
+.signup .heading {margin-bottom: 16px}
+.signupChoices, .newPasswords {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px}
+.newPasswords > div {min-width: 0}
+.googleChoice {display: contents}
+.signupChoices p {grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.4; color: #654d38}
+.signupChoices .choiceTitle {font-size: 14px; color: var(--ink); font-weight: 800}
+.signupChoices .social + .help {margin: 0; max-width: none; text-align: left; font-size: 12px}
+.signupChoices .error {color: var(--wine)}
+.panel .smsChoice, .panel .googleChoice .social {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 45px;
+    border-radius: 99px;
+    text-decoration: none;
+    font-weight: 800;
+    font-size: 15px;
+    line-height: 1.2;
+}
+.panel .smsChoice {background: var(--ink); color: var(--cream)}
+.panel .smsChoice:hover {background: var(--wine)}
+.signup .divider {margin: 13px 0}
+/* 突出邮箱注册时有关验证和密码保管的说明。 */
+.emailNote {
+    margin-bottom: 16px;
+    padding: 12px 15px;
+    color: #502816;
+    background: #ffebbf;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.42;
+}
+.emailNote strong {display: flex; align-items: center; gap: 8px; color: #7d1718; font-size: 15px}
+.emailNote p {margin: 4px 0 0}
+.signup .links {margin-bottom: 0}
+@media (min-width: 800px) {
+    .panel.signup {padding: 30px clamp(25px, 3vw, 42px)}
+    .signup .form {gap: 12px}
+}
+@media (max-width: 401px) {
+    .newPasswords {grid-template-columns: minmax(0, 1fr); gap: 12px}
+    .emailNote {padding: 11px 12px}
+    .panel .googleChoice .social {padding: 0 6px}
+}
+.form .terms { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600 }
+.form .terms input { width: 19px; height: 19px; accent-color: var(--wine); flex-shrink: 0 }
+.secret {position: relative}
+.secret input[type] {padding-right: 47px}
+.secret button {position: absolute; top: 2px; right: 2px; width: 44px; padding: 0}
+/* 手机端调整宽度和间距，给输入与按钮留足空间。 */
+@media (max-width: 799px) {
+    .stage { padding: 18px 12px 30px; min-height: 0 }
+    .ticket { grid-template-columns: minmax(0, 1fr); max-width: 504px; border-radius: 25px }
+    .art { flex-direction: row; justify-content: space-between; height: clamp(96px, 27vw, 126px); background: radial-gradient(ellipse at 70% 55%, #ef481f, #a20813 43%, #620320 90%) }
+    .message { width: 49%; padding: 0 0 0 6px; font-size: clamp(23px, 7.3vw, 37px) }
+    .pack { width: 46%; height: 100%; margin: 0 3% 0 0 }
+    .pack img { position: absolute; width: auto; height: 96%; filter: drop-shadow(0 4px 4px #48010980) }
+    .stars { width: 100%; height: 92%; inset: 4% 0 }
+    .panel { padding: clamp(19px, 5vw, 30px) }
+    .heading {margin-bottom: 15px; font-size: clamp(31px, 9.5vw, 43px)}
+    .eyebrow {font-size: 11px; margin-bottom: 6px}
+    .tabs {margin-bottom: 14px}
+    .form {gap: 12px}
+    .links, .divider {margin: 12px 0}
+}
+@media (max-width: 380px) {
+    .panel {padding: 16px}
+    .panel .tabs button, .panel .group button {font-size: 13px; gap: 5px}
+    .group select {flex-basis: 83px}
+    .group button { min-width: 82px; padding: 0 9px }
+    .form input:not([type="checkbox"]), .form select { padding-left: 9px; padding-right: 9px }
+    .form .secret input[type] { padding-right: 44px }
+}

@@ -1,41 +1,52 @@
-'use client'
+// 协调宝箱的点击、登录提示和开箱动画结束后的开奖回调。
+'use client';
 
-import {useState} from "react";
+import {useEffect, useRef, useState} from 'react';
+import {LotteryChestArt} from './LotteryChestArt';
 
-const LotteryChestBox = ({onOpened}: { onOpened?: () => void }) => {
-    const [isOpen, setIsOpen] = useState(false);
-    const [shaking, setShaking] = useState(false);
+export default function LotteryChestBox({onOpened, label, loading, enabled, signedIn}: {
+    onOpened: () => void;
+    label: string;
+    enabled: boolean;
+    loading: boolean;
+    signedIn: boolean;
+}) {
+    const [opening, setOpening] = useState(false);
+    const timer = useRef<number | null>(null);
+    // 关闭入口或切换登录状态时清理尚未执行的定时回调。
+    useEffect(() => {
+        if (!enabled) setOpening(false);
+        return () => {
+            if (timer.current !== null) window.clearTimeout(timer.current);
+            timer.current = null;
+        };
+    }, [enabled, signedIn]);
 
-    const startShaking = () => {
-        if (isOpen || shaking) return;
-        setShaking(true);
-        setTimeout(() => {
-            setIsOpen(true);
-            setShaking(false);
-            onOpened?.();
-        }, 1500);
-    }
-
-    const handleTryAgain = () => {
-        setIsOpen(false);
-        startShaking();
+    // 请求或开箱动画进行中禁止重复触发。
+    function play() {
+        if (!enabled || loading || timer.current !== null) return;
+        // 未登录时直接交给登录入口处理，无需先播放开奖动画。
+        if (!signedIn) return onOpened();
+        setOpening(true);
+        // 按系统动态效果偏好决定是否等待开箱动画。
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        timer.current = window.setTimeout(() => {
+            timer.current = null;
+            setOpening(false);
+            onOpened();
+        }, reduced ? 0 : 1500);
     }
 
     return (
-        <div className={`lottery-chest-box-bg`}>
-            <div className={'w-full h-full absolute top-0 left-0 z-5 flex flex-col items-center justify-center'}>
-                <div
-                    onClick={startShaking}
-                    className={`lottery-chest-box ${isOpen ? 'bg-[url(/lottery/chest/chest-open.png)]' : 'bg-[url(/lottery/chest/chest-close.png)]'} ${shaking ? 'lottery-chest-box-shaking' : ''}`}></div>
-                {
-                    isOpen && (
-                        <button className={'bg-[#f19e39] text-white px-4 py-2 rounded-md mt-8'}
-                                onClick={handleTryAgain}>Try Again</button>
-                    )
-                }
-            </div>
-        </div>
+        <button className="nb-lotto-play" type="button" onClick={play}
+                disabled={!enabled || opening || loading}
+                data-stage={loading ? 'open' : opening ? 'opening' : 'ready'}>
+            <span className="nb-lotto-orbit" aria-hidden="true">
+                <LotteryChestArt/>
+            </span>
+            <span className="nb-lotto-cta" aria-live="polite">
+                {loading ? 'Checking your prize…' : opening ? 'Opening…' : label}
+            </span>
+        </button>
     );
-};
-
-export default LotteryChestBox;
+}

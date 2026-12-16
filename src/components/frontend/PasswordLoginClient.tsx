@@ -1,74 +1,58 @@
-'use client'
+// 处理邮箱或手机号配合密码的登录流程。
+'use client';
 
-import React, {useState} from "react";
-import {Input} from '@/components/ui/input';
-import {Label} from '@/components/ui/label';
-import {Button} from '@/components/ui/button';
-import {useTranslations} from "@/contexts/LocaleContext";
-import {signIn} from "next-auth/react";
-import {useSearchParams} from "next/navigation";
+import {useState, type FormEvent} from 'react';
+import {AccessError, AccessSubmit, AccessTimeout, useAfterSignIn, waitForAccess} from './AccessFeedback';
+import {signIn} from 'next-auth/react';
+import MemberPassword from './MemberPassword';
+import {returnPath} from './accessPath';
+import styles from './MemberAccess.module.css';
 
-const PasswordLoginClient = () => {
-    const {t} = useTranslations('ecommerce');
-    const searchParams = useSearchParams();
-    const [loading, setLoading] = useState(false);
+export default function PasswordLoginClient() {
+    const {opening, finish} = useAfterSignIn();
     const [account, setAccount] = useState('');
     const [password, setPassword] = useState('');
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
-        e.preventDefault();
+    // 按顾客选择的账户类型整理登录资料。
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        // 等待认证或跳转期间阻止重复提交。
+        if (loading || opening) return;
         setError('');
         setLoading(true);
-        const result = await signIn('sanctum', {
-            account,
-            password,
-            redirect: false,
-        });
-        setLoading(false);
-        if (result?.error){
-            setError('Your account or password is incorrect');
-            return;
-        }
-
-        if (result?.ok) {
-            const redirect = searchParams.get('redirect') || '/';
-            if (redirect) window.location.href = redirect;
+        try {
+            const result = await waitForAccess(signIn('sanctum', {
+                account: account.trim(), password, redirect: false, redirectTo: returnPath(),
+            }));
+            // 确认密码登录成功后才跳转，失败时保留表单并给出反馈。
+            if (result?.ok && !result.error) {
+                finish();
+            } else if (result?.error === 'AccessDenied' || result?.error === 'CredentialsSignin') {
+                setError('Incorrect email, phone number or password. Try again or use an SMS code.');
+            } else {
+                setError('Sign-in is unavailable. Please try again in a moment.');
+            }
+        } catch (reason) {
+            setError(reason instanceof AccessTimeout
+                ? 'Sign-in is taking too long. Refresh to check if you’re signed in before retrying.'
+                : 'We couldn’t connect. Check your connection and try again.');
+        } finally {
+            setLoading(false);
         }
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-                <Label htmlFor="account">{t('auth.account')}</Label>
-                <Input
-                    id="account"
-                    size={0}
-                    className="h-11"
-                    placeholder={t('auth.account')}
-                    value={account}
-                    onChange={(e) => setAccount(e.target.value)}
-                    required
-                />
+        <form className={styles.form} method="post" onSubmit={handleSubmit} onChange={() => setError('')}>
+            <div>
+                <label htmlFor="account">Email or phone number</label>
+                <input id="account" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                       required value={account} onChange={event => setAccount(event.target.value)}/>
             </div>
-            <div className="space-y-2">
-                <Label htmlFor="password">{t('auth.password')}</Label>
-                <Input
-                    id="password"
-                    type="password"
-                    className="h-11"
-                    placeholder={t('auth.password')}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                />
-            </div>
-            {error && <p className="text-sm text-red-500">{error}</p>}
-            <Button type="submit" disabled={loading} className="w-full h-11 mt-4">
-                {loading ? '...' : t('auth.login')}
-            </Button>
+            <MemberPassword id="password" label="Password" value={password} onChange={setPassword}/>
+            <AccessError message={error}/>
+            <AccessSubmit busy={loading || opening} label="Sign in" pending={opening ? 'Opening home…' : 'Signing in…'}/>
         </form>
     );
 }
-
-export default PasswordLoginClient;

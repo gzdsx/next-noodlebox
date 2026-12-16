@@ -1,8 +1,8 @@
+// 管理全站抽奖入口的可用状态和弹层生命周期。
 'use client'
 
 import {createContext, useContext, useEffect, useState} from "react";
-import {useCurrentUser} from "@/contexts/AppContext";
-import {getLotteryOptions} from "@/actions/lottery";
+import {apiGet} from "@/lib/frontendApi";
 import LotteryOverlayer from "@/components/frontend/LotteryOverlayer";
 
 const LotteryContext = createContext<{
@@ -17,18 +17,31 @@ const LotteryContext = createContext<{
     isOpen: false,
 });
 
+// 各页面通过共享状态打开或关闭同一个抽奖弹层。
 export const LotteryProvider = ({children}: { children: React.ReactNode }) => {
-    const currentUser = useCurrentUser();
     const [isOpen, setIsOpen] = useState(false);
     const [settings, setSettings] = useState<Record<string, string>>({});
 
+    // 已有抽奖配置时避免重复获取。
     useEffect(() => {
-        (async function () {
-            const settings = await getLotteryOptions();
-            setSettings(settings);
-        })()
-    }, []);
+        if (settings.enable != null) return;
+        // Read settings independently of the page's router/action queue.
+        // The draw itself still requires the original explicit server action.
+        // 为配置请求设置十二秒等待上限。
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 12000);
+        void apiGet('/lottery/settings', undefined, {cache: 'no-store', signal: controller.signal})
+            .then(({data}) => {
+                // 仅采纳带有开关信息且尚未取消的配置响应。
+                if (!controller.signal.aborted && data?.enable != null) setSettings(data);
+            })
+            .catch(() => { /* Retry on open and keep the draw disabled until then. */ })
+            .finally(() => window.clearTimeout(timer));
+        // 组件卸载时取消尚未完成的读取。
+        return () => { window.clearTimeout(timer); controller.abort(); };
+    }, [isOpen, settings.enable]);
 
+    // 仅在打开时挂载抽奖界面。
     return (
         <LotteryContext.Provider value={{
             open: () => setIsOpen(true),
@@ -36,17 +49,6 @@ export const LotteryProvider = ({children}: { children: React.ReactNode }) => {
             isOpen,
         }}>
             {children}
-
-            {
-                settings.enable === 'yes' && (
-                    <div className={'hidden md:block fixed top-[48%] left-0 z-50 cursor-pointer'}>
-                        <img src={settings.float_icon} alt="" className={'w-[64px] h-[64px]'}
-                             onClick={() => setIsOpen(true)}/>
-                        <span
-                            className={'absolute rounded-full leading-3 p-2 -top-4 right-0 bg-red-500 text-[12px] text-white text-center'}>{currentUser?.points || 0}</span>
-                    </div>
-                )
-            }
             {
                 isOpen && <LotteryOverlayer settings={settings} onClose={() => setIsOpen(false)}/>
             }
