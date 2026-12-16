@@ -18,6 +18,8 @@ type Props = {
     onChange: (selection: DeliveryDraft) => void;
 };
 
+const bookLimit = 2;
+
 // 常见邮区仅用于排列建议，配送资格和运费以店铺的配送区列表为准。
 const preferred = ['A91', 'A92', 'C15', 'A82', 'A83', 'A84', 'A85', 'A86'];
 function rank(address: string) {
@@ -135,26 +137,39 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         const keywords = next.trim();
         if (keywords.length < 3) return;
         const {signal} = task.current = new AbortController();
-        // 短暂停顿后再查询。地址簿和第三方建议并行返回，较慢的一方不应拖住另一方。
+        // 先给店内联想一个短暂的响应窗口。无匹配或接口出错时马上补查 Autoaddress，
+        // 慢请求也只多等 180ms。继续打字或选中候选会由 reset 取消尚未发出的查询。
         timer.current = window.setTimeout(() => {
-            // Either source is useful on its own. Never wait for the other one.
-            apiGet('/addressbooks', {keywords}, {signal, cache: 'no-store'}).then(({data}) => {
-                if (signal.aborted || !Array.isArray(data?.items)) return;
-                const rows: Suggestion[] = data.items
-                    .filter((item: unknown) => item && typeof item === 'object')
-                    .map((savedRecord: Record<string, unknown>) => ({...previousDelivery(savedRecord), savedRecord}))
-                    .filter((item: Suggestion) => item.address);
+            let started = false;
+            const suggestExternal = () => {
+                if (started || signal.aborted) return;
+                started = true;
+                void search(keywords, signal).then(rows => {
+                    if (signal.aborted) return;
+                    setMatches(rows);
+                    if (!rows.length) setMessage('No Autoaddress match. Check the spelling or enter the Eircode below.');
+                }).catch(() => {
+                    if (!signal.aborted) setMessage('Address search is unavailable. Retry with your Eircode or choose Collection.');
+                });
+            };
+            timer.current = window.setTimeout(suggestExternal, 180);
+            // 只限制店内候选，给外部地址留位置。旧接口若忽略 limit，前端仍最多显示两条。
+            apiGet('/addressbooks', {keywords, limit: bookLimit}, {signal, cache: 'no-store'}).then(({data}) => {
+                if (signal.aborted) return;
+                const items: unknown[] = Array.isArray(data?.items) ? data.items : [];
+                const rows: Suggestion[] = [];
+                for (const raw of items) {
+                    if (!raw || typeof raw !== 'object') continue;
+                    const savedRecord = raw as Record<string, unknown>;
+                    const {address, eircode} = previousDelivery(savedRecord);
+                    if (!address || rows.some(row => row.address === address && row.eircode === eircode)) continue;
+                    rows.push({address, eircode, savedRecord});
+                    if (rows.length === bookLimit) break;
+                }
+                if (!rows.length) return suggestExternal();
                 setCurrent(-1);
                 setBook(rows);
-            }).catch(() => { /* Keep Autoaddress results available. */ });
-            void search(keywords, signal).then(rows => {
-                if (!signal.aborted) {
-                    setMatches(rows);
-                    if (!rows.length) setMessage('No matching address. Check the spelling or enter the Eircode below.');
-                }
-            }).catch(() => {
-                if (!signal.aborted) setMessage('Address search is unavailable. Retry with your Eircode or choose Collection.');
-            });
+            }).catch(suggestExternal);
         }, 170);
     }
 
@@ -283,7 +298,12 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                         <div key={index + ':' + item.address} role="option" aria-selected={index === current}
                              id={'nb-address-' + index} className="cursor-pointer aria-selected:bg-amber-100"
                              onMouseDown={event => event.preventDefault()}
-                             onClick={() => void resolve(item)}>{item.address}</div>
+                             onClick={() => void resolve(item)}>
+                            <span className={item.savedRecord ? 'nb-source-book' : 'nb-source-auto'}>
+                                {item.savedRecord ? 'Address book' : 'Autoaddress'}
+                            </span>
+                            <span>{item.address}</span>
+                        </div>
                     ))}
                 </div>}
             </div>

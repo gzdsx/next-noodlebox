@@ -306,6 +306,14 @@ export default function DriversPage() {
         }
     };
 
+    const onSearch = () => {
+        if (offset !== 0) {
+            setOffset(0);
+        } else {
+            fetchDrivers();
+        }
+    }
+
     React.useEffect(() => {
         fetchDrivers();
     }, [offset, filterStatus]);
@@ -324,7 +332,7 @@ export default function DriversPage() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchDrivers}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

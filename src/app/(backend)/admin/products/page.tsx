@@ -221,6 +221,14 @@ export default function ProductsManagement() {
         }
     };
 
+    const onSearch = ()=>{
+        if (offset !== 0){
+            setOffset(0);
+        }else {
+            fetchProducts();
+        }
+    }
+
     React.useEffect(() => {
         fetchProducts();
     }, [offset, filterStatus, filterCategory]);
@@ -235,7 +243,7 @@ export default function ProductsManagement() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchProducts}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

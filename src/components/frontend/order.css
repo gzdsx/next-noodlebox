@@ -236,6 +236,16 @@
 .nb-delivery-fields {scroll-margin-top: 6rem;}
 /* 地址建议列表与输入框保持相邻，方便直接选取。 */
 .nb-delivery-fields #nb-address-list {max-height: min(255px, 42vh); overflow-y: auto; overscroll-behavior: contain;}
+/* 店内地址只作回填建议。标清来源，给手机窄屏留出后续的 Autoaddress 选项。 */
+.nb-delivery-fields #nb-address-list > [role="option"] {
+    padding: 9px 12px; min-height: 44px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere;
+}
+#nb-address-list :is(.nb-source-book, .nb-source-auto) {
+    display: inline-block; vertical-align: 1px; border-radius: 5px;
+    margin-right: 7px; padding: 2px 6px; font-size: 11px; font-weight: 750; line-height: 1.4;
+}
+#nb-address-list .nb-source-book {background: #fff0cc; color: #713e0c;}
+#nb-address-list .nb-source-auto {background: #def4ea; color: #10513c;}
 .nb-delivery-fields :is(.nb-check-action, .nb-address-review p, .nb-code-cleared, .nb-code-help) {overflow-wrap: anywhere; max-width: 100%;}
 .nb-code-help,.nb-search-again,.nb-code-cleared,.nb-route-review,.nb-address-review .nb-route-hint {font-size: 14px; line-height: 1.45;}
 .nb-code-help {margin: 8px 0 0; color: #624632;}

@@ -177,6 +177,14 @@ export default function PagesManagement() {
         }
     };
 
+    const onSearch = ()=>{
+        if (offset !== 0){
+            setOffset(0);
+        }else {
+            fetchPages();
+        }
+    }
+
     React.useEffect(() => {
         fetchPages();
     }, [offset, filterStatus]);
@@ -191,7 +199,7 @@ export default function PagesManagement() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchPages}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

@@ -364,6 +364,14 @@ export default function StaffsPage() {
         }
     };
 
+    const onSearch = () => {
+        if (offset !== 0) {
+            setOffset(0);
+        } else {
+            fetchStaffs();
+        }
+    }
+
     React.useEffect(() => {
         fetchStaffs();
     }, [offset, filterStatus, filterGroup]);
@@ -378,7 +386,7 @@ export default function StaffsPage() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchStaffs}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

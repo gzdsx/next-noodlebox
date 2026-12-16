@@ -232,6 +232,14 @@ export default function MaterialsManagement() {
         },
     ];
 
+    const onSearch = ()=>{
+        if (offset === 0){
+            fetchMaterials();
+        }else {
+            setOffset(0);
+        }
+    }
+
     return (
         <div>
             <h2 style={{marginBottom: 24, fontSize: 24, fontWeight: 'bold'}}>{t('materialManagement')}</h2>
@@ -241,13 +249,14 @@ export default function MaterialsManagement() {
                         placeholder={t('searchPlaceholder')}
                         allowClear
                         style={{width: 250}}
-                        onSearch={(value) => {
-                            setSearchText(value);
-                            fetchMaterials();
-                        }}
+                        onSearch={onSearch}
+                        onChange={(e) => setSearchText(e.target.value)}
                         prefix={<SearchOutlined/>}
                     />
-                    <Select defaultValue="all" style={{width: 120}} onChange={(value) => setFilterType(value)}
+                    <Select defaultValue="all" style={{width: 120}} onChange={(value) => {
+                        setOffset(0);
+                        setFilterType(value);
+                    }}
                         options={[
                             {value: 'all', label: t('allTypes')},
                             {value: 'image', label: t('image')},

@@ -284,6 +284,14 @@ export default function LotteryPrizesPage() {
         }
     };
 
+    const onSearch = () => {
+        if (offset !== 0) {
+            setOffset(0);
+        } else {
+            fetchPrizes();
+        }
+    }
+
     React.useEffect(() => {
         fetchPrizes();
     }, [offset, filterStatus]);
@@ -298,7 +306,7 @@ export default function LotteryPrizesPage() {
                         allowClear
                         style={{width: 250}}
                         onChange={e => setSearchText(e.target.value)}
-                        onSearch={fetchPrizes}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

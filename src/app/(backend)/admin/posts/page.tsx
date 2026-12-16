@@ -204,6 +204,14 @@ export default function PostsManagement() {
         }
     };
 
+    const onSearch = ()=>{
+        if (offset !== 0){
+            setOffset(0);
+        }else {
+            fetchPosts();
+        }
+    }
+
     React.useEffect(() => {
         fetchPosts();
     }, [offset, filterStatus, filterCategory]);
@@ -218,7 +226,7 @@ export default function PostsManagement() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchPosts}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select

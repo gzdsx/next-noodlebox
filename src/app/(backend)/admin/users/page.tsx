@@ -272,6 +272,14 @@ export default function UsersManagement() {
         }).finally(() => setLoading(false));
     };
 
+    const onSearch = ()=>{
+        if (offset !== 0){
+            setOffset(0);
+        }else {
+            fetchUsers();
+        }
+    }
+
     useEffect(() => {
         fetchUsers();
     }, [offset, filterRole, filterStatus]);
@@ -287,7 +295,7 @@ export default function UsersManagement() {
                         allowClear
                         style={{width: 250}}
                         onChange={(e) => setSearchText(e.target.value)}
-                        onSearch={fetchUsers}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <UserRoleSelect

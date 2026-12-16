@@ -125,6 +125,14 @@ export default function PointsRecordsPage() {
         }
     };
 
+    const onSearch = ()=>{
+        if (offset === 0){
+            fetchRecords();
+        }else {
+            setOffset(0);
+        }
+    }
+
     React.useEffect(() => {
         fetchRecords();
     }, [offset, filterType]);
@@ -138,10 +146,8 @@ export default function PointsRecordsPage() {
                         placeholder={t('searchPlaceholder')}
                         allowClear
                         style={{width: 250}}
-                        onSearch={(value) => {
-                            setSearchText(value);
-                            fetchRecords();
-                        }}
+                        onChange={e=>setSearchText(e.target.value)}
+                        onSearch={onSearch}
                         prefix={<SearchOutlined/>}
                     />
                     <Select
