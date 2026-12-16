@@ -2,6 +2,36 @@ import Link from 'next/link';
 import { apiGet } from '@/lib/api';
 import { getTranslations } from '@/lib/i18n';
 
+import type { Metadata } from 'next';
+const SEO_PAGES: Record<string, { title: string; description: string }> = {
+    'chinese-takeaway-drogheda': {
+        title: 'Chinese Takeaway & Takeout in Drogheda | Direct Order — Noodle Box',
+        description: 'Order direct online from Noodle Box at 39 West St, Drogheda (041 984 5775). Signature Noodle Boxes, Munchie Boxes & Mix & Match Chinese menu — no Just Eat fees.',
+    },
+    'drogheda-menu-favourites': {
+        title: 'Drogheda Menu Favourites — Noodle Box, Munchie Box & Mix & Match',
+        description: "Explore Drogheda's favourite Noodle Boxes, Munchie Boxes, Rice Boxes, Bento Boxes & classic Chinese dishes. Order direct at noodlebox.ie/shop for collection or delivery.",
+    },
+    'gluten-free-chinese-drogheda': {
+        title: 'Gluten-Free Chinese & Asian Takeaway in Drogheda | Noodle Box',
+        description: 'Freshly cooked gluten-free Chinese & Asian takeaway options in Drogheda at 39 West St. Order direct online at noodlebox.ie/shop or call 041 984 5775.',
+    },
+};
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+    const { slug } = await params;
+    const canonical = `https://www.noodlebox.ie/${slug}`;
+    const seo = SEO_PAGES[slug];
+    if (seo) {
+        return { title: seo.title, description: seo.description, alternates: { canonical } };
+    }
+    const page = await fetchPage(slug);
+    if (!page) {
+        return {};
+    }
+    return { title: `${page.title} | Noodle Box Drogheda`, alternates: { canonical } };
+}
+
 interface PageData {
     id: number;
     title: string;
