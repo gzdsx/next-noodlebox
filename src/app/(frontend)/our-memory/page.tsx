@@ -10,7 +10,7 @@ import {localPhoto} from './photoAssets';
 import 'yet-another-react-lightbox/styles.css';
 
 // 每页三十张，接口偏移量、页数和全局照片编号都依此计算。
-const size = 30;
+const size = 28;
 interface MemoryPhoto {id:number;src:string;thumbnail?:string;name?:string}
 // 分开记录空相册与请求失败，让界面分别提供返回或重试操作。
 async function getImages(page: number) {
