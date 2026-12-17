@@ -348,16 +348,17 @@ function heroPrice(p,key){
 }
 // 根据当前路径生成首页、菜单、积分商城或商品详情所需的第一屏，不在服务器注册浏览器事件。
 export function firstScreen(db,look='',page='',section='',query=''){
+// 菜单脚本尚未接管时也能打开会员页，访客沿用现有登录拦截。
 const header=`<div class="wrap bar">${link('',wordmark,'brand-link')}<nav class="primary">
  ${link('','Home',!page?'active':'')}${link('shop','Menu',page==='shop'||page==='category'?'active':'')+btn('menu-list',icon('ChevronDown',16),'menu-categories','Menu categories')}${link('points-mall','Points Mall',page==='points-mall'?'active':'')}${btn('more','About us '+icon('ChevronDown',16),'about-us our-memory food-allergies'.split(' ').includes(page)?'active':'')}
  </nav><div class="tools">${btn('place',icon('MapPin',18)+' Drogheda','place-link')}
  ${btn('find',icon('Search',22),'round','Search menu')}${btn('mine',icon('UserRound',22),'round account','My account')}${btn('cart',icon('ShoppingBag',20)+'<span class="cart-txt">Cart</span><span data-count>0</span>','bag','Your cart')}${btn('nav',icon('Menu',26),'mobile-nav round','Navigation')}</div></div>`;
 const dock=`
-  <button type="button" data-do="cart" aria-haspopup="dialog">${icon('ShoppingBag')}<span>Cart</span><b data-count></b></button>
+  <a href="/cart" data-do="cart">${icon('ShoppingBag')}<span>Cart</span><b data-count></b></a>
   <button type="button" data-do="lottery" class="ld-dock" aria-haspopup="dialog">${lucky.badge()}${treasure}<span>Lucky Draw</span></button>
   <a href="/shop" class="${["shop","search","category","product"].includes(page)?"current":""}">${icon('Soup',24)}<span>Menus</span></a>
   <a href="/points-mall" class="${page==="points-mall"?"current":""}">${icon('Coins')}<span>Points Mall</span></a>
-  <button type="button" data-do="mine" aria-haspopup="dialog">${icon('UserRound')}<span>Mine</span></button>`;
+  <a href="/user/orders" data-do="mine">${icon('UserRound')}<span>Mine</span></a>`;
 const {products,menu:cats}=db;
 const boards={...media.boards,art:{...media.boards.art}};
 const preferLivePhoto=p=>p?.image?.startsWith('https://')||p?.image==='/nb/assets/noodlebox-round.png';

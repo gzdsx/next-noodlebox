@@ -236,6 +236,11 @@
 .nb-delivery-fields {scroll-margin-top: 6rem;}
 /* 地址建议列表与输入框保持相邻，方便直接选取。 */
 .nb-delivery-fields #nb-address-list {max-height: min(255px, 42vh); overflow-y: auto; overscroll-behavior: contain;}
+/* 网站联想与浏览器记忆的地址分开。窄屏邮编不拆行，点选整条结果即可确认。 */
+.nb-result-code {display:inline-block; white-space:nowrap; margin-left:7px; font-size:14px; font-weight:800;}
+#select-lookup-address {width:100%; min-height:52px; line-height:1.45;}
+#select-lookup-address svg {flex:none;}
+#select-lookup-address .nb-result-code {display:block; color:#ffdf91; margin-left:0;}
 /* 店内地址只作回填建议。标清来源，给手机窄屏留出后续的 Autoaddress 选项。 */
 .nb-delivery-fields #nb-address-list > [role="option"] {
     padding: 9px 12px; min-height: 44px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere;
@@ -250,6 +255,19 @@
 .nb-code-help,.nb-search-again,.nb-code-cleared,.nb-route-review,.nb-address-review .nb-route-hint {font-size: 14px; line-height: 1.45;}
 .nb-code-help {margin: 8px 0 0; color: #624632;}
 .nb-code-cleared,.nb-route-review {margin-top: 12px; padding: 12px 14px; background: #fff0cf; color: #692e14; border-radius: 12px; border-left: 4px solid #c8491c; font-weight: 650;}
+/* 把必做步骤放在邮编旁边。窄屏上按钮占满一行，验证通过后整块换成绿色确认信息。 */
+.nb-verify-required {display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin-top:14px; padding:14px;
+    background:#fff0cf; color:#56290e; border:1px solid #e8c889; border-radius:14px; font-size:14px; line-height:1.4;}
+.nb-verify-required > div {flex:1 1 235px;}
+.nb-verify-required strong {font-weight:850; font-size:15px;}
+.nb-verify-required p {margin:3px 0 0;}
+.nb-verify-required b {white-space:nowrap;}
+.nb-verify-required .nb-check-action {flex:1 0 auto; justify-content:center; margin:0; min-height:46px;}
+.nb-order-form .nb-delivery-fields .nb-check-result {background:#e5f4e8; padding:12px; border-radius:12px;}
+.nb-verify-required svg, .nb-check-result svg {flex:none;}
+.nb-delivery-fields .nb-address-warning {margin:0 0 10px; padding:10px 12px; border-left:4px solid #ac3018;
+    border-radius:8px; background:#fff0d9; color:#822812; font-weight:750; font-size:14px; line-height:1.45;}
+.nb-delivery-fields :is(#check-eircode,.nb-address-review,.nb-code-actions) {scroll-margin-block:85px 110px;}
 /* 邮编操作区空间不足时允许按钮换行。 */
 .nb-code-actions {display:flex; flex-wrap:wrap; gap:0 6px;}
 .nb-code-actions .nb-check-action {min-height:44px; margin-top:8px; padding-inline:10px;}

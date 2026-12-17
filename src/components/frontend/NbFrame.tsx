@@ -3,7 +3,9 @@
 
 import type React from 'react';
 import Link from 'next/link';
-import {usePathname} from 'next/navigation';
+import {useEffect, useRef, useState} from 'react';
+import {usePathname, useRouter} from 'next/navigation';
+import {canWarm, whenReady} from '@/experience/warmNavigation';
 import {signOut, useSession} from 'next-auth/react';
 import {DropdownMenu as Menu} from 'radix-ui';
 import {
@@ -111,6 +113,18 @@ function Navigation({authenticated}: {authenticated: boolean}) {
 // 顶部和手机底部导航共用同一组购物车与会员状态。
 function Bars({path}: {path: string}) {
     const {status} = useSession();
+    const router = useRouter();
+    const [ready, setReady] = useState(false);
+    const lastIntent = useRef('');
+    // 会员、购物车等页面的菜单链接延后预载，省流量模式仍可直接点击。
+    useEffect(() => whenReady([() => setReady(true)]), []);
+    const prefetch = ready && canWarm() ? null : false;
+    function pressMine() {
+        const next = authenticated ? '/user/orders' : login;
+        if (status === 'loading' || path === next || !canWarm(true) || lastIntent.current === next) return;
+        lastIntent.current = next;
+        router.prefetch(next);
+    }
     const {points} = useCurrentUser();
     const {totalItems} = useCart();
     const lottery = useLottery();
@@ -133,13 +147,13 @@ function Bars({path}: {path: string}) {
         <>
             <header className="nbf-head">
                 <div className="nbf-row">
-                    <Link href="/" className="nbf-brand" aria-label="Noodle Box home">
+                    <Link prefetch={prefetch} href="/" className="nbf-brand" aria-label="Noodle Box home">
                         <img src={logo} alt="Noodle Box" width="620" height="131"/>
                     </Link>
                     <nav className="nbf-nav" aria-label="Main navigation">
-                        <Link href="/">Home</Link>
-                        <Link href="/shop">Menu</Link>
-                        <Link href="/points-mall">Points Mall</Link>
+                        <Link prefetch={prefetch} href="/">Home</Link>
+                        <Link prefetch={prefetch} href="/shop">Menu</Link>
+                        <Link prefetch={prefetch} href="/points-mall">Points Mall</Link>
                         <Menu.Root>
                             <Menu.Trigger>About us<ChevronDown size={16}/></Menu.Trigger>
                             <MenuPanel>{about.map(([href, label]) => <MenuLink href={href} key={href}>{label}</MenuLink>)}</MenuPanel>
@@ -147,9 +161,9 @@ function Bars({path}: {path: string}) {
                     </nav>
                     <div className="nbf-actions">
                         {lucky}
-                        <Link href="/search" aria-label="Search menu" className="nbf-icon nbf-find"><Search size={20}/></Link>
+                        <Link prefetch={prefetch} href="/search" aria-label="Search menu" className="nbf-icon nbf-find"><Search size={20}/></Link>
                         <Account authenticated={authenticated} login={login}/>
-                        <Link href="/cart" className="nbf-cart" aria-label={totalItems ? 'Cart, ' + totalItems + ' items' : 'Cart'}>
+                        <Link prefetch={prefetch} href="/cart" className="nbf-cart" aria-label={totalItems ? 'Cart, ' + totalItems + ' items' : 'Cart'}>
                             <ShoppingBag size={20}/><span>Cart</span>{count}
                         </Link>
                         <Navigation authenticated={authenticated}/>
@@ -157,11 +171,11 @@ function Bars({path}: {path: string}) {
                 </div>
             </header>
             <nav className="nbf-dock" aria-label="Quick access">
-                <Link href="/cart" aria-current={path === '/cart' ? 'page' : undefined}><ShoppingBag/>Cart{count}</Link>
+                <Link prefetch={prefetch} href="/cart" aria-current={path === '/cart' ? 'page' : undefined}><ShoppingBag/>Cart{count}</Link>
                 {lucky}
-                <Link href="/shop"><Soup/>Menus</Link>
-                <Link href="/points-mall"><Coins/>Points Mall</Link>
-                <Link href={authenticated ? '/user/orders' : login} prefetch={false}
+                <Link prefetch={prefetch} href="/shop"><Soup/>Menus</Link>
+                <Link prefetch={prefetch} href="/points-mall"><Coins/>Points Mall</Link>
+                <Link href={authenticated ? '/user/orders' : login} prefetch={false} onPointerDown={pressMine} onFocus={pressMine}
                       onNavigate={event => { if (authenticated) navigateAccountTab(event, '/user/orders'); }}
                       aria-current={path.startsWith('/user/') || path.startsWith('/auth/') ? 'page' : undefined}>
                     <UserRound/>Mine
@@ -178,7 +192,7 @@ function Footer() {
             <div className="nbf-columns">
                 <div>
                     <img className="nbf-logo" src={logo} alt="Noodle Box" loading="lazy" width="620" height="131"/>
-                    <address>39 West St, Moneymore<br/>Drogheda, Co. Louth, A92 XRX9</address>
+                    <address>39 West St<br/>Drogheda, Co. Louth, A92 XRX9</address>
                     <a href="tel:0419845775"><Phone/>041 984 5775</a>
                     <a href="mailto:benson@noodlebox.ie"><Mail/>benson@noodlebox.ie</a>
                 </div>

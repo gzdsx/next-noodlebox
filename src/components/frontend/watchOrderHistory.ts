@@ -2,6 +2,29 @@
 import type {Order} from '@/types';
 import {apiGet} from '@/lib/frontendApi';
 
+// 列表标签、补付款和刷新共用同一订单状态。兼容两种英文取消拼写，不能用付款标记推断订单状态。
+export function orderState(order: Order) {
+    const value = String(order.status ?? '').trim().toLowerCase();
+    return value === 'canceled' ? 'cancelled' : value;
+}
+
+export function canPayOrder(order: Order) {
+    const paid: unknown = order.is_paid;
+    return orderState(order) === 'pending' && order.payment_type === 'online'
+        && (paid === false || paid === 0 || paid === '0') && !order.deleted_at && !order.payment_at;
+}
+
+// 补付款前从原会员接口重读本页，订单消失、状态或金额变化、无法确认时均不发起付款。
+export async function confirmPayable(order: Order, offset: number, limit: number, signal: AbortSignal) {
+    if (!canPayOrder(order) || !order.id || !order.order_no) return false;
+    const response = await apiGet('/orders', {offset, limit}, {signal, cache: 'no-store'});
+    const items = response?.data?.items;
+    if (signal.aborted || response?.success === false || !Array.isArray(items)) return false;
+    const matches = items.filter((row: Order) => row.id === order.id);
+    return matches.length === 1 && matches[0].order_no === order.order_no
+        && matches[0].total === order.total && canPayOrder(matches[0]);
+}
+
 // Owned by one mounted member and page. Never cache order data across members.
 export function watchOrderHistory(offset: number, limit: number,
     publish: (orders: Order[], total: number) => void, failed: (hasList: boolean) => void) {
@@ -9,7 +32,7 @@ export function watchOrderHistory(offset: number, limit: number,
     let timer: number | undefined;
     let hasList = false;
     let running = true;
-    let polling = false;
+    let interval = 0;
     let lastRead = -Infinity;
     let dirty = false;
 
@@ -20,11 +43,11 @@ export function watchOrderHistory(offset: number, limit: number,
         current = undefined;
     }
 
-    // 页面可见且仍有待处理订单时，每二十五秒复查状态。
+    // 待补付订单在前台每十秒核对，处理中订单维持原频率。全部完结就停止轮询。
     function schedule() {
         window.clearTimeout(timer);
-        if (running && polling && !document.hidden) {
-            timer = window.setTimeout(load, 25000);
+        if (running && interval && !document.hidden) {
+            timer = window.setTimeout(load, interval);
         }
     }
 
@@ -51,7 +74,8 @@ export function watchOrderHistory(offset: number, limit: number,
                 throw new Error('Invalid order history');
             }
             const rows: Order[] = data.items;
-            polling = rows.some(order => ['pending', 'processing', 'delivering'].includes(order.status));
+            interval = rows.some(canPayOrder) ? 10000 :
+                rows.some(order => ['pending', 'processing', 'delivering'].includes(orderState(order))) ? 25000 : 0;
             hasList = true;
             lastRead = Date.now();
             publish(rows, Number(data.total));
@@ -71,7 +95,7 @@ export function watchOrderHistory(offset: number, limit: number,
     // 从其他页面返回时根据上次请求时间决定是否立即刷新。
     function resume() {
         if (document.hidden) return;
-        if (dirty || Date.now() - lastRead >= 2000) void load();
+        if (dirty || interval === 10000 || Date.now() - lastRead >= 2000) void load();
         else if (!current) schedule();
     }
     // 页面转入后台时停止不必要的轮询。

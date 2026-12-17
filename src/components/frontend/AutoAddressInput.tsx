@@ -1,16 +1,19 @@
 // 处理地址搜索、旧地址复核和顾客确认。只有取得明确的地址详情并通过配送区检查后，结账页才允许配送。
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState} from 'react';
 import {apiGet} from '@/lib/frontendApi';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {CheckCircle2, MapPin, Search} from 'lucide-react';
 import type {ShippingZone} from '@/types';
-import {assessAddress, fromLookup, previousDelivery, savedAddress, reconcileUnit, validCode, needsAddressReview, suggestionMatchesCode, type DeliveryDraft} from './deliveryAddress';
+import {assessAddress, fromLookup, previousDelivery, savedAddress, reconcileUnit, validCode, needsAddressReview, suggestionMatchesCode, formatCode, type DeliveryDraft} from './deliveryAddress';
 
 type Suggestion = {address: string; eircode?: string; link?: string; savedRecord?: Record<string, unknown>};
+export type AddressStep = 'idle' | 'checking' | 'review' | 'choose' | 'retry';
 type Props = {
+    restoring: boolean;
+    onStep: (step: AddressStep) => void;
     label: string;
     draft: DeliveryDraft;
     assessment: ReturnType<typeof assessAddress>;
@@ -46,18 +49,27 @@ async function lookup(url: string, signal: AbortSignal) {
     return response.json();
 }
 
-export default function AutoAddressInput({label, draft, assessment, zones, onChange}: Props) {
+export default function AutoAddressInput({label, draft, assessment, zones, onChange, restoring, onStep}: Props) {
     // 替换地址前暂存建议，顾客取消时保留刚输入的门牌和邮编。
+    // 与联系人表单隔离。两个真正的搜索框不声明地址自动填充用途，标签仍与输入框一一关联。
+    const queryId = useId();
+    const lookupId = useId();
+    const [result, setResult] = useState<DeliveryDraft | null>(null);
     const [proposal, setProposal] = useState<DeliveryDraft | null>(null);
-    const [checking, setChecking] = useState(false);
+    const [querying, setChecking] = useState(false);
+    const [attempted, setAttempted] = useState<DeliveryDraft | null>(null);
+    const automatic = useRef(false);
     const [codeChoices, setCodeChoices] = useState<Suggestion[]>([]);
     const [searchedCode, setSearchedCode] = useState('');
+    const [previousCode, setPreviousCode] = useState('');
     const {address, code, zone, areas, outsideTown, matches: verified, mismatch, conflict, canCheck, enteredCodes, needsArea} = assessment;
     const [book, setBook] = useState<Suggestion[]>([]);
     const [matches, setMatches] = useState<Suggestion[]>([]);
     const [open, setOpen] = useState(false);
     const [current, setCurrent] = useState(-1);
     const [message, setMessage] = useState('');
+    // 联想没有建议不等于验证失败。地址中已有完整邮编就直接引导核验，避免要求重复输入。
+    const [suggestionNotice, setSuggestionNotice] = useState('');
     // 输入和选择共用一个可取消任务，旧结果不能覆盖之后填写的地址。
     const task = useRef<AbortController | null>(null);
     const timer = useRef<number | undefined>(undefined);
@@ -65,6 +77,16 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const input = useRef<HTMLInputElement>(null);
     const options = [...book, ...matches];
     const expanded = open && options.length > 0;
+    // 仅核对已保存且有唯一完整邮编的住址。手动修改和多个邮编冲突不触发自动查。
+    const waiting = !!(draft.saved && address && draft.eircode && canCheck && attempted !== draft);
+    const checking = waiting || querying;
+    const step: AddressStep = checking ? 'checking' : proposal ? 'review' : result || codeChoices.length ? 'choose' :
+        message && canCheck ? 'retry' : 'idle';
+    useLayoutEffect(() => { onStep(step); }, [step, onStep]);
+    const needsCheck = canCheck && !proposal && !result && !checking && !codeChoices.length;
+    // 手工地址与邮编可以分栏填写。若顾客粘贴了含邮编的地址，不要求再抄一遍。
+    const inlineCode = !draft.eircode.trim() && validCode(code) && !conflict;
+    const codeChanged = !!previousCode && code !== previousCode && !verified;
 
     // 开始新操作时同时撤销计时器、候选列表和待确认地址，避免旧按钮继续生效。
     function reset() {
@@ -72,12 +94,15 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         task.current?.abort();
         setChecking(false);
         setProposal(null);
+        setResult(null);
         setCodeChoices([]);
         setSearchedCode('');
+        setPreviousCode('');
         setBook([]);
         setMatches([]);
         setCurrent(-1);
         setMessage('');
+        setSuggestionNotice('');
     }
 
     // 离开配送表单时停止待执行的查询，切回配送后重新使用当前输入。
@@ -92,7 +117,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
 
     // 手机屏幕较小时对照区可能在视口之外，出现后让键盘和读屏焦点一起跟到确认处。
     useEffect(() => {
-        if (!proposal) return;
+        // 老地址自动核对的差异只在原位置显示，不抢焦点或把手机强行滚到页面中间。
+        if (!proposal || automatic.current) return;
         const panel = document.getElementById('review-lookup-address');
         if (panel) {
             panel.focus({preventScroll: true});
@@ -147,9 +173,9 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 void search(keywords, signal).then(rows => {
                     if (signal.aborted) return;
                     setMatches(rows);
-                    if (!rows.length) setMessage('No Autoaddress match. Check the spelling or enter the Eircode below.');
+                    if (!rows.length) setSuggestionNotice('No suggestions found. You can still enter your Eircode below.');
                 }).catch(() => {
-                    if (!signal.aborted) setMessage('Address search is unavailable. Retry with your Eircode or choose Collection.');
+                    if (!signal.aborted) setSuggestionNotice('Address suggestions are unavailable. Enter your Eircode below or choose Collection.');
                 });
             };
             timer.current = window.setTimeout(suggestExternal, 180);
@@ -162,8 +188,11 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     if (!raw || typeof raw !== 'object') continue;
                     const savedRecord = raw as Record<string, unknown>;
                     const {address, eircode} = previousDelivery(savedRecord);
-                    if (!address || rows.some(row => row.address === address && row.eircode === eircode)) continue;
-                    rows.push({address, eircode, savedRecord});
+                    // 店内旧记录没有有效邮编或包含矛盾邮编时，不占用下拉名额，仍可用外部联想搜索。
+                    const candidate = savedAddress(address, eircode, savedRecord);
+                    if (!candidate.address || !validCode(candidate.eircode) || candidate.savedCodes?.length) continue;
+                    if (rows.some(row => row.address === candidate.address && row.eircode === candidate.eircode)) continue;
+                    rows.push({address: candidate.address, eircode: candidate.eircode, savedRecord});
                     if (rows.length === bookLimit) break;
                 }
                 if (!rows.length) return suggestExternal();
@@ -173,12 +202,24 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         }, 170);
     }
 
-    // A previous order or a local address-book item is a hint, not proof.
-    // Follow the provider's signed link and compare the actual lookup result.
-    async function resolve(item?: Suggestion, expectedCode = '') {
+    // 同一条回填记录只查一次。短暂等待让直接选自取、继续编辑或切换页面的顾客取消查询。
+    const verifySaved = useEffectEvent(() => {
+        if (!waiting || restoring) return;
+        setAttempted(draft);
+        void resolve(undefined, code, true);
+    });
+    useEffect(() => {
+        if (!waiting || restoring) return;
+        const id = window.setTimeout(() => verifySaved(), 300);
+        return () => window.clearTimeout(id);
+    }, [draft, waiting, restoring]);
+
+    async function resolve(item?: Suggestion, expectedCode = '', auto = false) {
+        const typedSearch = !auto && !item && !!expectedCode;
+        automatic.current = auto;
         reset();
         setOpen(false);
-        // 地址簿记录仅用于回填，保留原字段以识别旧邮编冲突，之后仍需顾客核验。
+        // 选中店内记录后走与结账回填相同的核验路径。不把地址簿里的旧记录直接当成通过。
         if (item && !item.link) {
             onChange(savedAddress(item.address, item.eircode, item.savedRecord));
             return;
@@ -235,7 +276,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 // A code can point to an entirely different house. Ask before
                 // replacing even a single differing street or apartment number.
                 // 即使邮编相同，门牌或公寓号有变化也要先展示对照，等待顾客接受。
-                if (conflict || !address || address.toLowerCase() !== next.address.toLowerCase()) {
+                // 沿用门牌、城镇和单元核对。自动查询时若服务商没返回公寓号，让顾客核对补充信息。
+                if (conflict || !address || needsAddressReview(address, expectedCode, next) || (auto && next.addedUnit)) {
                     setProposal(next);
                     return;
                 }
@@ -246,7 +288,11 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             // Verifying the same home must not silently undo an allowed
             // manual area choice. A changed address gets a fresh selection.
             // 核验同一住址时保留原有效选区，换地址后重新匹配。按地址查出新住址时不继承旧选择。
-            onChange(expectedCode ? {...next, zoneChoice: draft.zoneChoice} : next);
+            const destination = expectedCode ? {...next, zoneChoice: draft.zoneChoice} : next;
+            // 手工输入、粘贴或浏览器填入的值都只是搜索条件。即使只有一个匹配，也由顾客选择网站的结果。
+            // 已选下拉候选和老客户的自动复核仍走原流程，无需二次选择。
+            if (typedSearch) setResult(destination);
+            else onChange(destination);
         } catch (reason) {
             if (signal.aborted) return;
             const kind = reason instanceof Error ? reason.message : '';
@@ -264,23 +310,34 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
 
     return (
         <div className="nb-delivery-fields">
-            <Label htmlFor="address">{label}</Label>
-            {draft.saved && !proposal && !checking && !conflict && (
-                <p className="nb-saved-check">{code
-                    ? 'Saved address · Check your Eircode to confirm this delivery.'
-                    : 'Saved address · Find or enter the Eircode for this delivery.'}</p>
+            <Label htmlFor={queryId}>{label}</Label>
+            {checking && <p className="nb-saved-check" role="status">
+                {draft.saved ? 'Checking your saved address and Eircode automatically…' : 'Looking up your address…'}
+            </p>}
+            {proposal && <p className="nb-address-warning" role="alert">
+                {address ? 'Address and Eircode don’t match. Compare the addresses below.'
+                    : 'Check the address we found for your Eircode below.'}
+            </p>}
+            {!checking && !proposal && !result && !verified && !conflict && !codeChoices.length && !message && (
+                <p className="nb-saved-check" id="delivery-entry-hint">
+                    {inlineCode ? <>We found <b>{code}</b> in your address. No need to enter it again.</>
+                        : <>Search by street or enter your Eircode <b>only once</b> below. Choose your address from the results.</>}
+                </p>
             )}
-            <div className="relative">
-                <Input id="address" ref={input} className="h-11" role="combobox" autoComplete="off"
-                       placeholder="Street address or Eircode" value={draft.address}
-                       aria-describedby="address-guidance"
+            {needsCheck && message && <p className="nb-address-warning" role="alert">We couldn’t verify your address. Check your house number and Eircode, then try again.</p>}
+            <form className="relative" role="search" aria-label="Find a delivery address" autoComplete="off"
+                  onSubmit={event => event.preventDefault()}>
+                <Input id={queryId} data-nb-query="" ref={input} type="search" className="h-11" role="combobox"
+                       autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"
+                       placeholder="Search by street or Eircode" value={draft.address}
+                       aria-describedby="delivery-entry-hint address-guidance"
                        aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? 'nb-address-list' : undefined}
                        aria-activedescendant={expanded && current >= 0 ? 'nb-address-' + current : undefined}
                        onChange={event => change(event.target.value)}
                        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
                        onBlur={() => {setOpen(false); setCurrent(-1);}}
                        onKeyDown={event => {
-                           if (event.key === 'Escape') { setOpen(false); setCurrent(-1); return; }
+                           if (event.key === 'Escape') { event.preventDefault(); setOpen(false); setCurrent(-1); return; }
                            if (!options.length || event.nativeEvent.isComposing) return;
                            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                                event.preventDefault();
@@ -303,26 +360,29 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                                 {item.savedRecord ? 'Address book' : 'Autoaddress'}
                             </span>
                             <span>{item.address}</span>
+                            {item.eircode && <b className="nb-result-code">{item.eircode}</b>}
                         </div>
                     ))}
                 </div>}
-            </div>
+            </form>
 
             <div id="address-guidance" role="status" aria-live="polite">
-                {!checking && !proposal && !verified && !conflict && !message && (
+                {!checking && !proposal && !verified && !conflict && !message && !canCheck && (
                     <p className={draft.clearedCode && !code ? 'nb-code-cleared' : 'nb-code-help'}>
                         {draft.clearedCode && !code ? 'Address changed. The previous Eircode was cleared. ' : ''}
-                        {code ? (canCheck ? 'Check the Eircode below to confirm your delivery address.' : 'Enter the full seven-character Eircode.')
-                            : 'Choose a full address from the list or enter its Eircode below.'}
+                        {code ? 'Enter all seven characters of your Eircode.'
+                            : suggestionNotice ? suggestionNotice
+                            : draft.saved ? 'Add the missing Eircode below so your driver can find you.'
+                            : 'Select a suggestion to fill in the Eircode automatically.'}
                     </p>
                 )}
                 {conflict && !proposal && !checking && (
                     <div className="nb-code-cleared" id="postcode-warning">
-                        <strong>These Eircodes don’t match.</strong> Check the correct one below or search for your address again.
+                        <strong>These Eircodes don’t match.</strong> Verify the correct one before ordering or search for your address again.
                         <div className="nb-code-actions">
                             {enteredCodes.filter(validCode).map(value => (
                                 <button key={value} type="button" className="nb-check-action" onClick={() => void resolve(undefined, value)}>
-                                    Check {value}
+                                    Verify {value}
                                 </button>
                             ))}
                         </div>
@@ -339,7 +399,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
                     <Label htmlFor="city">Delivery Area</Label>
-                    <select id="city" className="w-full h-11 px-2" value={needsArea ? '' : zone?.id ?? ''}
+                    <select id="city" autoComplete="off" className="w-full h-11 px-2" value={needsArea ? '' : zone?.id ?? ''}
                             onChange={event => {
                                 reset();
                                 onChange({...draft, zoneChoice: event.target.value});
@@ -352,50 +412,81 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                         ))}
                     </select>
                 </div>
-                <div className="space-y-2">
-                    <Label htmlFor="eircode">Eircode</Label>
-                    <Input id="eircode" autoComplete="postal-code" autoCapitalize="characters" spellCheck={false}
-                        className="h-11" placeholder="Your Eircode" aria-invalid={mismatch}
-                        aria-describedby={mismatch ? 'postcode-warning' : undefined}
+                <form role="search" aria-label="Look up an Eircode" autoComplete="off" className="space-y-2"
+                      onSubmit={event => event.preventDefault()}>
+                    <Label htmlFor={lookupId}>Eircode</Label>
+                    <Input id={lookupId} data-nb-code="" type="search" inputMode="text" enterKeyHint="search"
+                        autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck={false}
+                        onKeyDown={event => {
+                            if (event.key === 'Escape') event.preventDefault();
+                            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                                event.preventDefault();
+                                if (needsCheck) void resolve(undefined, code);
+                            }
+                        }}
+                        className="h-11" placeholder={inlineCode ? code + ' · from address' : 'Your Eircode'} aria-invalid={mismatch || codeChanged}
+                        aria-describedby={mismatch || codeChanged ? 'postcode-warning' : needsCheck ? 'verification-required' : 'address-guidance'}
                         value={draft.eircode}
                         onChange={event => {
                             reset();
                             setOpen(false);
-                            onChange({...draft, eircode: event.target.value, savedCodes: undefined, saved: false});
+                            const value = event.target.value;
+                            // 大小写、空格等显示差异不改变目的地。邮编实质变化后原凭据撤销，改回也必须重新核验。
+                            if (draft.verified && formatCode(value) === draft.verified.eircode) {
+                                onChange({...draft, eircode: value});
+                                return;
+                            }
+                            setPreviousCode(draft.verified?.eircode || previousCode);
+                            // 首次填写邮编时保留同一地址下顾客已选的区域，换掉已验证的邮编后重新匹配。
+                            onChange(draft.verified ? {address: draft.address, eircode: value} :
+                                {...draft, eircode: value, savedCodes: undefined, saved: false});
                         }}/>
-                </div>
+                </form>
             </div>
             {needsArea && !expanded && (
                 <p className="nb-check-note">More than one area matches. Select your delivery area to confirm the fee.</p>
             )}
-            {mismatch && !conflict && <p id="postcode-warning" role="alert" className="nb-check-note">
-                This address has Eircode {draft.verified?.eircode}. Restore it or check the new code.
+            {(mismatch || codeChanged) && !conflict && <p id="postcode-warning" role="alert" className="nb-check-note">
+                This address was verified with {previousCode || draft.verified?.eircode}. Verify it again before ordering.
             </p>}
-            {checking && <p className="nb-check-note" role="status">Looking up your address…</p>}
             {message && !expanded && <p className="nb-check-note" role="status">{message}</p>}
             {assessment.ready && zone && <div className="nb-check-result" role="status">
-                <CheckCircle2 size={18} aria-hidden/><span>Address matches {code}{draft.addedUnit && <small className="block">Your added detail, {draft.addedUnit}, will be sent to the driver.</small>}</span>
+                <CheckCircle2 size={18} aria-hidden/><span>Delivery address verified · {code}{draft.addedUnit && <small className="block">Your added detail, {draft.addedUnit}, will be sent to the driver.</small>}</span>
             </div>}
-            {canCheck && !proposal && !checking && !codeChoices.length && (
-                <button id="check-eircode" type="button" className="nb-check-action" onClick={() => void resolve(undefined, code)}>
-                    <Search size={16}/>Check Eircode · {code}
-                </button>
+            {needsCheck && (
+                <div className="nb-verify-required">
+                    <div id="verification-required">
+                        <strong>Verification required for delivery</strong>
+                        <p>Your driver uses <b>{code}</b> to find you. Verify it matches your address before you can order.</p>
+                    </div>
+                    <button id="check-eircode" type="button" className="nb-check-action" aria-describedby="verification-required"
+                            onClick={() => void resolve(undefined, code)}>
+                        <MapPin size={17} aria-hidden/>Verify Eircode to continue
+                    </button>
+                </div>
             )}
+            {result && <div className="nb-address-review" role="group" aria-labelledby="nb-result-title">
+                <strong id="nb-result-title" role="status">Select your delivery address to continue</strong>
+                <button id="select-lookup-address" type="button" className="nb-check-action"
+                        onClick={() => {reset(); onChange(result);}}>
+                    <MapPin size={18} aria-hidden/><span>{result.address}<b className="nb-result-code">{result.eircode}</b></span>
+                </button>
+            </div>}
             {codeChoices.length > 0 && <div className="nb-address-review">
-                <strong>Choose your address for {searchedCode}</strong>
+                <strong>More than one result for {searchedCode}. Choose your house or flat to continue.</strong>
                 {codeChoices.map((choice, i) => <button key={i} type="button" className="nb-check-action"
                     onClick={() => void resolve(choice, searchedCode)}>{choice.address}</button>)}
             </div>}
             {proposal && <div className="nb-address-review" id="review-lookup-address" tabIndex={-1} aria-labelledby="check-destination-title" role="group">
-                <h4 id="check-destination-title">Check the delivery address</h4>
+                <h4 id="check-destination-title">{address ? 'Check the house or flat number' : 'Is this your delivery address?'}</h4>
                 {(address || enteredCodes.length > 0) && <><strong>{draft.saved ? 'Saved address' : 'Address entered'}</strong>
                     <p className="nb-previous-line">{address}</p>
-                    {enteredCodes.length > 0 && <p>{enteredCodes.join(' / ')}</p>}</>}
+                    {enteredCodes.some(value => value !== proposal.eircode) && <p>{enteredCodes.join(' / ')}</p>}</>}
                 <strong><MapPin size={17} aria-hidden/>{proposal.eircode} matches this address</strong>
                 <p>{proposal.address}</p>
-                <p className="nb-route-hint">Your driver follows the Eircode. Check the house or flat number.</p>
+                <p className="nb-route-hint">Your driver follows the Eircode. Use this address only if it’s correct.</p>
                 <button id="use-checked-address" type="button" className="nb-check-action"
-                    onClick={() => {reset(); onChange(proposal);}}>Use this address</button>
+                    onClick={() => {reset(); onChange(proposal);}}>Use matched address</button>
                 <button type="button" className="nb-check-edit" onClick={() => {reset(); input.current?.focus();}}>Edit instead</button>
             </div>}
             {address && !zone && !expanded && !checking && !proposal && (

@@ -2,6 +2,7 @@
 'use client';
 import {useEffect, useRef, useState, useTransition, type ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
+import {canWarm,whenReady} from './warmNavigation';
 import {flushSync} from 'react-dom';
 import {useSession} from 'next-auth/react';
 import {useCart} from '@/contexts/CartContext';
@@ -47,13 +48,11 @@ export default function MenuClient({db,children,venue,initialHeading}:{db:Catalo
         let watch:MutationObserver|undefined;
         let abort:AbortController|undefined;
         let warming:AbortController|undefined;
-        let idle=0;
-        const net=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
-        const spareBandwidth=!net?.saveData && !/2g/.test(net?.effectiveType||'');
+        let stopWarm:(()=>void)|undefined;
         const prepared=new Set<string>();
         // 省流量、弱网或隐藏标签页跳过商城预热，顾客仍能正常点击进入商城。
         function warmRewards() {
-            if(!venue || disposed || document.hidden || !spareBandwidth || current.points.length || warming || lookup)return;
+            if(!venue || disposed || document.hidden || !canWarm() || current.points.length || warming || lookup)return;
             const request=warming=new AbortController();
             const timer=window.setTimeout(()=>request.abort(),8000);
             Promise.all([
@@ -109,17 +108,27 @@ export default function MenuClient({db,children,venue,initialHeading}:{db:Catalo
         // 样式就绪后再让交互层接替服务端画面，避免顾客先看到无样式的控件。
         const css=document.createElement('link');
         const ready=new Promise<void>((ok,fail)=>{css.onload=()=>ok();css.onerror=()=>fail(new Error('Menu stylesheet unavailable'))});
-        css.rel='stylesheet';css.href='/nb/menu.css';root.append(css);
+        css.rel='stylesheet';css.href='/nb/menu.css?pick=20261216';root.append(css);
+        function prepare(path:string,intent:boolean) {
+            if(disposed || !canWarm(intent))return;
+            if(path==='/points-mall'||path==='/search'){warmRewards();return;}
+            if(process.env.NODE_ENV!=='production' || prepared.has(path) || prepared.size>=5)return;
+            prepared.add(path);
+            router.prefetch(path);
+        }
+        // 慢手机等到顾客真的触摸图标才预载那一页，普通滚动和略过图标不会同时触发多项请求。
+        function onPress(event:Event) {
+            if(!(event.target instanceof Element) || latest.current.session.status==='loading')return;
+            const action=event.target.closest<HTMLElement>('[data-do]')?.dataset.do;
+            const signed=bridge.signedIn();
+            if(action==='mine'||action==='orders')prepare(signed?'/user/orders':'/auth/login',true);
+            if(action==='cart')prepare(signed?'/cart':'/auth/login?redirect=%2Fcart',true);
+        }
+        root.addEventListener('pointerdown',onPress,{passive:true});
         const bridge:Bridge = {
             screen:venue ? next=>{setHeading(next);checkMenu();} : undefined,
             navigate:path=>transition(()=>router.push(path)),
-            prepare:path=>{
-                if(!spareBandwidth || document.hidden || disposed)return;
-                if(path==='/points-mall'||path==='/search'){warmRewards();return;}
-                if(process.env.NODE_ENV!=='production' || prepared.has(path) || prepared.size>=5)return;
-                prepared.add(path);
-                router.prefetch(path);
-            },
+            prepare:path=>prepare(path,false),
             signedIn:()=>latest.current.session.status==='authenticated',
             balance:()=>Number(latest.current.points ?? NaN),
             quantity:()=>latest.current.cart.totalItems,
@@ -155,21 +164,22 @@ export default function MenuClient({db,children,venue,initialHeading}:{db:Catalo
             }
         };
         // 菜单脚本是独立的静态文件。修改交互逻辑时要核对部署后的资源版本和缓存。
-        const moduleURL='/nb/menu.mjs?points=20261215';
+        const moduleURL='/nb/menu.mjs?address=20261216c';
         Promise.all([import(/* webpackIgnore: true */ moduleURL) as Promise<MenuModule>,ready]).then(([module])=>{
             if(disposed)return;
             engine=module;
             instance.current=engine.mount(root,current,bridge);
             // Drop the server view in the same frame the interactive board mounts.
             flushSync(()=>setMounted(true));
-            idle=window.setTimeout(()=>{
-                warmRewards();
-                if(bridge.signedIn())bridge.prepare('/user/orders');
-                else bridge.prepare('/auth/login');
-            },180);
+            stopWarm=whenReady([
+                ()=>{
+                    if(latest.current.session.status!=='loading')bridge.prepare(bridge.signedIn()?'/user/orders':'/auth/login');
+                },
+                warmRewards
+            ]);
         }).catch(()=>{if(!disposed){setMounted(false);console.warn('The interactive menu could not load.')}})
         // 切走页面时撤销延迟任务、请求和监听，避免在手机上反复切换时重复挂载。
-        return ()=>{disposed=true;window.clearTimeout(idle);warming?.abort();abort?.abort();watch?.disconnect();instance.current?.destroy();instance.current=null;css.remove()};
+        return ()=>{disposed=true;stopWarm?.();root.removeEventListener('pointerdown',onPress);warming?.abort();abort?.abort();watch?.disconnect();instance.current?.destroy();instance.current=null;css.remove()};
     },[db,venue,router]);
     return <>{!mounted&&children}{opening && <div role="status" aria-label="Opening page" className="nb-route-progress"/>}<div ref={host} className="nb-stage">{heading===null && venue}</div>
         {heading!==null && <h1 className="sr-only">{heading}</h1>}</>;

@@ -2,7 +2,7 @@
 import {Clock3, MapPin, Navigation, Truck} from 'lucide-react';
 import Link from 'next/link';
 
-const directions = 'https://www.google.com/maps/dir/?api=1&destination=Noodle+Box%2C+39+West+St%2C+Moneymore%2C+Drogheda%2C+Co.+Louth%2C+A92+XRX9%2C+Ireland';
+const directions = 'https://www.google.com/maps/dir/?api=1&destination=Noodle+Box%2C+39+West+St%2C+Drogheda%2C+Co.+Louth%2C+A92+XRX9%2C+Ireland';
 
 export default function VisitCard({title}: {title: string}) {
     return (
@@ -17,7 +17,7 @@ export default function VisitCard({title}: {title: string}) {
                 <MapPin className="nb-venue-pin" strokeWidth={1.8}/>
             </div>
             <h1 id="nb-visit-title">{title}</h1>
-            <address><strong>39 West St</strong><span>Moneymore, Drogheda · A92 XRX9</span></address>
+            <address><strong>39 West St</strong><span>Drogheda · A92 XRX9</span></address>
             <div className="nb-venue-actions">
                 <a href={directions} target="_blank" rel="noopener noreferrer" aria-label="Get Directions to Noodle Box in Google Maps">
                     <Navigation aria-hidden="true" size={17} strokeWidth={2.5}/> Get Directions

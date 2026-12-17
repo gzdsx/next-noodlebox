@@ -22,7 +22,7 @@ export default function FindShop() {
             <div className={s.shop}>
                 <div className={s.eyebrow}>Delivery &amp; collection</div>
                 <h2 id="shop-heading">Drogheda</h2>
-                <address>39 West St, Moneymore, Drogheda<br/>Co. Louth, A92 XRX9 · <a href="tel:0419845775">041 984 5775</a></address>
+                <address>39 West St, Drogheda<br/>Co. Louth, A92 XRX9 · <a href="tel:0419845775">041 984 5775</a></address>
                 <dl>
                     <div><dt>Sunday – Thursday</dt><dd>16:30 – 00:30</dd></div>
                     <div><dt>Friday</dt><dd>16:30 – 03:30</dd></div>

@@ -13,8 +13,8 @@ export default async function Experience({title,kind,slug,look,query}: {title?:s
         for (const font of ['Anton-400','DMSans-400']) {
             preload('/nb/assets/'+font+'.woff2',{as:'font',type:'font/woff2',crossOrigin:'anonymous'});
         }
-        preload('/nb/menu.css',{as:'style'});
-        preloadModule('/nb/menu.mjs',{as:'script'});
+        preload('/nb/menu.css?pick=20261216',{as:'style'});
+        preloadModule('/nb/menu.mjs?address=20261216c',{as:'script'});
     }
     // 只有积分商城、商品详情和搜索需要同时查积分目录，首页优先取得普通菜单。
     const db = await readCatalog(['points-mall','product','search'].includes(kind));
@@ -44,7 +44,7 @@ export default async function Experience({title,kind,slug,look,query}: {title?:s
     })}</div>;
     const contact = <p><a href="/privacy">Privacy</a> · <a href="/terms-conditions">Terms &amp; conditions</a> · <a href="mailto:benson@noodlebox.ie">benson@noodlebox.ie</a></p>;
     return <main className="nb-menu-page">
-        {!home && <link rel="stylesheet" href="/nb/menu.css" precedence="nb-design"/>}
+        {!home && <link rel="stylesheet" href="/nb/menu.css?pick=20261216" precedence="nb-design"/>}
         <MenuClient db={db} initialHeading={home ? null : caption}
                     venue={kind!=='product' && db.menu.length>0
                         ? <VisitCard title="Noodle Box — Chinese & Asian Takeaway in Drogheda"/> : null}>

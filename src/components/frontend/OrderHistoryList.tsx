@@ -3,7 +3,7 @@
 
 import {useEffect, useRef, useState} from 'react';
 import {useMemberPoints} from '@/contexts/PointsContext';
-import {watchOrderHistory} from './watchOrderHistory';
+import {watchOrderHistory, orderState, canPayOrder, confirmPayable} from './watchOrderHistory';
 import {Badge} from '@/components/ui/badge';
 import {EmptyState} from '@/components/ui/empty-state';
 import {Spinner} from '@/components/ui/spinner';
@@ -97,18 +97,51 @@ export default function OrderHistoryList() {
         }
     }
 
-    // 为已有订单发起 PayPal 支付，避免重复创建订单。
-    const handlePayOrder = (orderId: number) => {
-        apiPost(`/orders/${orderId}/create-paypal-order`, {
-            return_url: window.location.origin + '/api/paypal/orders/capture',
-            cancel_url: window.location.origin + '/user/orders'
-        }).then(response => {
-            //console.log('response', response.data);
-            window.location.href = response.data.links[1].href;
-        }).catch(e => {
-            toast.error(e.message);
-        })
-    }
+    const [checking, setChecking] = useState<number | null>(null);
+    const paymentCheck = useRef<AbortController | null>(null);
+
+    // 店里可能刚取消这笔单。先确认原单仍可支付，并阻止连续点击和离页后的跳转。
+    const handlePayOrder = async (order: Order) => {
+        if (stale || paymentCheck.current || !canPayOrder(order)) return;
+        const request = new AbortController();
+        const page = watcher.current;
+        if (!page) return;
+        paymentCheck.current = request;
+        setChecking(order.id);
+        const timeout = window.setTimeout(() => request.abort(), 12000);
+        try {
+            const ok = await confirmPayable(order, offset, pageSize, request.signal);
+            window.clearTimeout(timeout);
+            if (watcher.current !== page) return;
+            if (!ok || request.signal.aborted) {
+                setStale(true);
+                page.invalidate();
+                toast.error('Order details may have changed. Check the latest status before paying.');
+                return;
+            }
+            const response = await apiPost('/orders/' + order.id + '/create-paypal-order', {
+                return_url: window.location.origin + '/api/paypal/orders/capture',
+                cancel_url: window.location.origin + '/user/orders'
+            });
+            if (watcher.current !== page || request.signal.aborted) return;
+            const links = response?.data?.links;
+            const link = Array.isArray(links) && links.find(item => item?.rel === 'approve' || item?.rel === 'payer-action');
+            const url = new URL(link?.href || links?.[1]?.href || '');
+            if (url.protocol !== 'https:' || !(url.hostname === 'paypal.com' || url.hostname.endsWith('.paypal.com'))) throw new Error();
+            window.location.assign(url.href);
+        } catch {
+            if (watcher.current === page) {
+                page.invalidate();
+                toast.error('Unable to verify payment. Please check the order status and try again.');
+            }
+        } finally {
+            window.clearTimeout(timeout);
+            if (paymentCheck.current === request) {
+                paymentCheck.current = null;
+                setChecking(null);
+            }
+        }
+    };
 
     const {revision} = useMemberPoints();
     const [stale, setStale] = useState(false);
@@ -118,6 +151,7 @@ export default function OrderHistoryList() {
     // 进入列表时启动状态监听，离开后停止。
     useEffect(() => {
         setStatus('loading');
+        setChecking(null);
         setStale(false);
         const page = watchOrderHistory(offset, pageSize, (rows, count) => {
             // 旧订单删除后当前页为空时修正页码。
@@ -135,6 +169,8 @@ export default function OrderHistoryList() {
         });
         watcher.current = page;
         return () => {
+            paymentCheck.current?.abort();
+            paymentCheck.current = null;
             watcher.current = null;
             page.stop();
         };
@@ -155,24 +191,31 @@ export default function OrderHistoryList() {
                 We couldn’t load your orders.{' '}
                 <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>Retry</button>
             </p>}
+            {status === 'done' && !stale && orders.length > 0 && (
+                <div className="flex justify-end">
+                    <button type="button" className="min-h-10 text-sm font-bold underline underline-offset-4"
+                            onClick={() => watcher.current?.invalidate()}>Refresh orders</button>
+                </div>
+            )}
             {stale && <p role="status" className="text-sm">
                 Order updates are delayed.{' '}
                 <button type="button" className="underline" onClick={() => watcher.current?.invalidate()}>Refresh</button>
             </p>}
             {status === 'done' && !orders.length && <EmptyState description={t('order.noOrders')}/>}
             {status === 'done' && orders.map((order, orderIndex) => {
-                const statusInfo = statusMap[order.status] || {color: 'default', key: order.status};
+                const state = orderState(order);
+                const statusInfo = statusMap[state] || {color: 'default', key: state};
                 return (
                     <div key={order.id}
                          className="rounded-xl border border-gray-100/30 p-4 hover:shadow-sm transition-shadow">
                         {/* Order Header */}
-                        <div className="flex items-center justify-between mb-3">
-                            <div className="flex items-center gap-3 text-sm text-gray-300">
+                        <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-300">
                                 <span>{new Date(order.created_at).toLocaleDateString()}</span>
-                                <span className={'hidden md:block'}>{t('order.orderNo')}: {order.order_no}</span>
+                                <span className="break-all">{t('order.orderNo')}: {order.order_no}</span>
                             </div>
-                            <Badge variant="secondary" className={statusBadgeClass[statusInfo.color]}>
-                                {capitalize(order.status)}
+                            <Badge variant="secondary" className={state === 'cancelled' ? 'bg-red-800 text-white px-3 py-1 text-sm font-bold hover:bg-red-800' : statusBadgeClass[statusInfo.color]}>
+                                {capitalize(state || 'unknown')}
                             </Badge>
                         </div>
 
@@ -219,9 +262,11 @@ export default function OrderHistoryList() {
                         <div
                             className="flex justify-end items-center pt-4 gap-x-4 text-gray-200 text-sm border-t border-gray-100/20">
                             {
-                                (order.payment_type === 'online' && !order.is_paid) && (
+                                canPayOrder(order) && !stale && (
                                     <Button className={'bg-[#7cbcb8] hover:bg-[#2cbcb8]'} size={'sm'}
-                                            onClick={() => handlePayOrder(order.id)}>Pay Now</Button>
+                                            disabled={checking !== null} onClick={() => handlePayOrder(order)}>
+                                        {checking === order.id ? 'Checking…' : 'Pay Now'}
+                                    </Button>
                                 )
                             }
                             <Button size={'sm'} onClick={() => handleRepurchase(order.id)}>Order Again</Button>

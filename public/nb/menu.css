@@ -1829,3 +1829,26 @@
  :where(.nb-design) .nb-body #layer .panel:not(.drawer){animation:nb-open-panel .14s cubic-bezier(.15,.83,.3,1)}
  @keyframes nb-open-panel{from{opacity:.86;transform:translateY(6px) scale(.989)}}
 }
+
+/* 菜品快捷导航与当前组共享同一状态。用底色、竖线和字色标记，不改变高度和选项勾选状态。 */
+:where(.nb-design) .nb-build .nb-jumps .nb-jump[aria-current="location"] {
+  background:linear-gradient(112deg,#ffe8a3,#ffc15c);
+  color:#29180d;box-shadow:inset 0 0 0 1px #ffdb8a,0 1px 5px #0003
+}
+:where(.nb-design) .nb-build .nb-active .nb-h,
+:where(.nb-design) .nb-build .nb-active .nb-note>span {
+  color:#992610
+}
+:where(.nb-design) .nb-build .nb-section.nb-active,
+:where(.nb-design) .nb-build .nb-bottom.nb-active {
+  background:linear-gradient(180deg,#ffdf905e,transparent 105px);
+  box-shadow:-3px 0 #cb3a15;
+  border-radius:4px
+}
+:where(.nb-design) .nb-build .nb-active .nb-h:before {
+  background:#bf3211;transform:none;width:5px;border-radius:4px
+}
+:where(.nb-design) .nb-build .nb-active .nb-h,
+:where(.nb-design) .nb-build .nb-active .nb-note>span {
+  padding-inline-start:8px
+}

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 type Band = {fee: string; areas: string[]};
 const phone = 'tel:+353419845775';
-const directions = 'https://www.google.com/maps/dir/?api=1&destination=Noodle+Box%2C+39+West+St%2C+Moneymore%2C+Drogheda%2C+Co.+Louth%2C+A92+XRX9%2C+Ireland';
+const directions = 'https://www.google.com/maps/dir/?api=1&destination=Noodle+Box%2C+39+West+St%2C+Drogheda%2C+Co.+Louth%2C+A92+XRX9%2C+Ireland';
 
 // Checkout uses all rows returned by ShippingZone::get(). The legacy enable
 // field is unused there, including on the active Drogheda delivery area.
@@ -106,7 +106,7 @@ export default async function DeliveryAreas() {
 
                 <section className={styles.collection}>
                     <div><ShoppingBag size={24} aria-hidden/><h2>Collection</h2></div>
-                    <p>Choose Collection at checkout and pick up your order at <strong>39 West St, Moneymore, Drogheda, A92 XRX9.</strong></p>
+                    <p>Choose Collection at checkout and pick up your order at <strong>39 West St, Drogheda, A92 XRX9.</strong></p>
                     <a href={directions} target="_blank" rel="noopener noreferrer">Get directions <ArrowUpRight size={17} aria-hidden/></a>
                 </section>
             </div>

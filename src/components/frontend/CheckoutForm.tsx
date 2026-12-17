@@ -29,9 +29,10 @@ import {PayPalButtons} from "@paypal/react-paypal-js";
 import {toast} from "sonner";
 import DialogVerifyPhoneNumber from "@/components/frontend/DialogVerifyPhoneNumber";
 import type {ShippingZone} from "@/types";
-import {assessAddress, previousDelivery, savedAddress, type DeliveryDraft} from "./deliveryAddress";
+import {assessAddress, previousDelivery} from "./deliveryAddress";
+import {useDeliveryCheck} from "./useDeliveryCheck";
 import {useCurrentUser} from "@/contexts/AppContext";
-import AutoAddressInput from "@/components/frontend/AutoAddressInput";
+import AutoAddressInput, {type AddressStep} from "@/components/frontend/AutoAddressInput";
 
 interface CheckoutFormProps {
     options?: any;
@@ -60,25 +61,33 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
     });
     const [shippingMethod, setShippingMethod] = useState('flat_rate');
     // 核验时保留完整历史记录，单独比对原地址正文中的邮编和各代邮编字段。
-    const [delivery, setDelivery] = useState<DeliveryDraft>(() => {
-        const previous = previousDelivery(saved);
-        return savedAddress(previous.address, previous.eircode, saved);
-    });
     const zones: ShippingZone[] = Array.isArray(options.shipping_zones) ? options.shipping_zones : [];
+    const [addressStep, setAddressStep] = useState<AddressStep>('idle');
+    const {delivery, setDelivery, validNow, restoring} = useDeliveryCheck(saved, zones, currentUser.id);
     const assessment = assessAddress(delivery, zones);
     const isDelivery = shippingMethod === 'flat_rate';
     // 配送必须使用当前匹配的区域编号。存在多个待选地区时暂停报价，自取保留原设置。
     const shippingZoneId = isDelivery ? (assessment.needsArea ? undefined : assessment.zone?.id) : options.shipping_zone_id;
     const canQuote = !isDelivery || (!!assessment.zone && !assessment.needsArea);
     const addressBlocked = isDelivery && !assessment.ready;
+    // 浏览器或扩展偶尔会直接改输入框却不触发 React 事件。显示值偏离核验记录时，先撤销核验再选地址。
+    function currentDestination() {
+        if (!validNow()) return false;
+        const field = document.querySelector<HTMLInputElement>('.nb-delivery-fields [data-nb-query]');
+        const postal = document.querySelector<HTMLInputElement>('.nb-delivery-fields [data-nb-code]');
+        if (!field || !postal) return false;
+        if (field.value === delivery.address && postal.value === delivery.eircode) return true;
+        setDelivery({address: field.value, eircode: postal.value});
+        return false;
+    }
     // 未通过地址核验时，底部按钮引导顾客回到需要修改的位置，不发起下单。
     function reviewDelivery() {
         const panel = document.querySelector<HTMLElement>('.nb-delivery-fields');
         if (!panel) return;
-        const field = panel.querySelector<HTMLElement>('#use-checked-address, .nb-code-actions button, .nb-address-review button, #check-eircode')
+        const field = panel.querySelector<HTMLElement>('#review-lookup-address, .nb-code-actions button, .nb-address-review:not(#review-lookup-address) button, #check-eircode')
             ?? panel.querySelector<HTMLElement>(assessment.needsArea ? '#city' :
-                !assessment.address || assessment.outsideTown || !assessment.hasStreet ? '#address' :
-                    !assessment.code ? '#find-eircode' : '#eircode') ?? panel;
+                !assessment.address || assessment.outsideTown || !assessment.hasStreet ? '[data-nb-query]' :
+                    !assessment.code ? '#find-eircode' : '[data-nb-code]') ?? panel;
         field.focus({preventScroll: true});
         field.scrollIntoView({block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
     }
@@ -178,6 +187,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
     const createOrder = async () => {
         if (submittingRef.current || completed.current || newOrderId.current || uncertain ||
             !amounts || !items.length || isVerifyOpen || addressBlocked || pendingPoints) return null;
+        if (isDelivery && !currentDestination()) return null;
         if (!shipping.name.trim()) {
             setPhoneNotice('Enter your name before placing the order.');
             document.getElementById('name')?.focus();
@@ -230,6 +240,8 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
             // even for collection. Never persist an unfinished delivery edit or
             // forward old formatted_address / postal_code aliases to PayPal.
             // 配送只发送核验后的地址和邮编。自取沿用既有记录，避免把未完成的配送编辑写回账号。
+            // 手机或报价检查过程中核验可能已过期，发单前再核对一次。自取不依赖地址核验。
+            if (isDelivery && !currentDestination()) return null;
             const destination = isDelivery
                 ? {address: assessment.address, eircode: assessment.code}
                 : previousDelivery(saved);
@@ -333,11 +345,14 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
 
     return (
         <>
-            <form className="nb-order-paper nb-order-form" inert={submitting || paying} onSubmit={event => event.preventDefault()}>
+            <section className="nb-order-paper">
+                {/* 仅锁定订单资料。PayPal 内嵌卡框和关闭控件必须留在 inert 以外，避免付款时失去焦点。 */}
+                <div className="nb-order-form" inert={submitting || paying}>
                 {/* Shipping Info */}
                 <h3 className="text-lg font-semibold mb-4">{t('checkout.shippingInfo')}</h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* 保留姓名和电话的系统自动填充，地址联想使用独立搜索表单。付款时禁止修改这些资料。 */}
+                <form className="grid grid-cols-1 sm:grid-cols-2 gap-4" onSubmit={event => event.preventDefault()}>
                     <div className="space-y-2">
                         <Label htmlFor="name">{t('checkout.name')}</Label>
                         <Input
@@ -389,7 +404,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                             </InputGroupAddon>
                         </InputGroup>
                     </div>
-                </div>
+                </form>
 
                 <h3 className="text-lg font-semibold my-4">Shipping Method</h3>
                 <div className="space-y-2">
@@ -413,7 +428,8 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                 </div>
 
                 {isDelivery && (
-                    <AutoAddressInput label={t('checkout.address')} draft={delivery}
+                    <AutoAddressInput key={currentUser.id} label={t('checkout.address')} draft={delivery}
+                        restoring={restoring} onStep={setAddressStep}
                         onChange={setDelivery} assessment={assessment} zones={zones}/>
                 )}
 
@@ -484,6 +500,8 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                     )
                 }
 
+                </div>
+
                 {phoneNotice && <p role="status" className="nb-check-note">{phoneNotice}</p>}
                 {uncertain ? (
                     <p role="alert" className="mt-6">
@@ -506,13 +524,21 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                     </p>
                 ) : addressBlocked ? (
                     <div className="nb-route-review">
-                        <p>{assessment.needsArea ? 'Choose your delivery area to see the correct fee.' :
-                            assessment.conflict ? 'Check which Eircode goes with your address.' :
-                            !canQuote ? 'Select your delivery address before paying.' :
-                            'Your driver needs a matching Eircode.'}</p>
-                        <button id="review-delivery" type="button" className="nb-check-action" onClick={reviewDelivery}>
-                            {assessment.needsArea ? 'Review delivery area' : 'Review address & Eircode'} <span aria-hidden>↑</span>
-                        </button>
+                        {addressStep === 'checking' ? <p role="status">Checking your address automatically. No action needed.</p> : <>
+                            <p>{addressStep === 'review' ? 'Please confirm where to deliver before you place your order.' :
+                                addressStep === 'choose' ? 'Select your delivery address from the results above.' :
+                                addressStep === 'retry' ? 'Check your address and Eircode, then select “Verify Eircode to continue” again.' :
+                                assessment.conflict ? 'Two different Eircodes were found. Choose the correct one before ordering.' :
+                                assessment.needsArea ? 'Choose your delivery area to see the correct fee.' :
+                                assessment.matches && !canQuote ? 'We can’t deliver to this area. Change your address or choose Collection.' :
+                                !assessment.code ? 'Enter your Eircode in the Eircode field above or select a suggested address.' :
+                                !assessment.canCheck ? 'Enter a complete delivery address and a valid seven-character Eircode.' :
+                                'Select “Verify Eircode to continue” above before placing your delivery order.'}</p>
+                            <button id="review-delivery" type="button" className="nb-check-action" onClick={reviewDelivery}>
+                                {addressStep === 'review' ? 'Review delivery address' : addressStep === 'choose' ? 'Choose my address' :
+                                    assessment.needsArea ? 'Choose delivery area' : 'Go to address & Eircode'} <span aria-hidden>↑</span>
+                            </button>
+                        </>}
                     </div>
                 ) : paymentMethod === 'paypal' && amounts && cents(amounts.total) === 0 ? (
                     <p className="nb-check-note">There’s nothing to pay online. Select cash to place this €0 order.</p>
@@ -541,7 +567,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                     conditions</a> and <a href={'/privacy'} target={'_blank'} rel="noopener noreferrer" className={'text-white hover:underline'}>privacy
                     conditions</a>
                 </div>
-            </form>
+            </section>
             <CheckoutSummary orderData={amounts} calculating={canQuote && !!items.length && !currentQuote}/>
             {
                 isVerifyOpen && (
