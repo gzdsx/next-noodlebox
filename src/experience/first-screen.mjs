@@ -591,15 +591,18 @@ function productStart(p) {
   const jumps=compact?'':sections.map(([name],k)=>jump(name,k,paired&&k===2?'CookingPot':choiceIcon(name))).join('')+jump('Note',sections.length,'Pencil');
   const fields=fixed?'':sections.map(([,indexes],k)=>`<section class="nb-section" id="build-options-${k}">${indexes.map(field).join('')}</section>`).join('');
   const pay=p.redeem?`<label class="redeem"><input type="checkbox"> Use ${safe(p.redeem)} Noodle Box points per item</label>`:'';
-  const note=compact?`<details class="nb-note-fold"><summary>${icon('Pencil',16)}Order note <small>Optional</small>${icon('ChevronDown',16)}</summary></details>`:
-    `<label class="nb-note"><span>${icon('Pencil',16)}Order note <small>For the whole order</small></span><textarea rows="2" placeholder="Add a note for the kitchen"></textarea></label>`;
+  const note=compact?`<details class="nb-note-fold"><summary>${icon('Pencil',16)}Item note <small>Optional</small>${icon('ChevronDown',16)}</summary></details>`:
+    `<label class="nb-note"><span>${icon('Pencil',16)}Item note <small>For this item only</small></span><textarea rows="2" placeholder="e.g. No onions in this dish"></textarea></label>`;
   const marks=p.badges.length?'<ul class="dish-marks">'+p.badges.map(dishBadge).join('')+'</ul>':'';
   const info=p.redeem?'':`<div class="badges" id="build-allergens">${marks}${link('food-allergies',icon('Info',16)+' Food allergies')}</div>`;
   return `<div id="layer"><section inert class="${panel}" role="dialog" aria-modal="true" aria-labelledby="build-title">
     <button type="button" class="xbtn" aria-label="Close">${icon('X',22)}</button>
     <div class="panel-content"><div class="p-layout">${cover}<div class="product-main">
-      <nav class="nb-jumps"${compact?' hidden':''}>${jumps}</nav>
-      <div class="nb-choices">${fields}${pay}<section class="nb-bottom" id="build-note">${note}${p.desc?'<p>'+safe(p.desc)+'</p>':''}${info}</section></div>
+      <div class="nb-choices">
+        ${p.desc||info?'<div class="nb-intro">'+(p.desc?'<p>'+safe(p.desc)+'</p>':'')+info+'</div>':''}
+        <div class="nb-rail"${compact?' hidden':''}><nav class="nb-jumps" aria-label="Jump to options"${compact?' hidden':''}>${jumps}</nav></div>
+        ${fields}${pay}<section class="nb-bottom" id="build-note">${note}</section>
+      </div>
       <div class="product-bar"><div class="quantity">${stepper(draft.qty,'step')}</div>
         <button type="button" class="pill fill add-line"${p.stock<draft.qty||!unit?' disabled':''}>Add to cart · ${money(unit*draft.qty)}</button></div>
     </div></div></div></section></div>`;

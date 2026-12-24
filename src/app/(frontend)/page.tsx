@@ -92,13 +92,13 @@ export default async function HomePage({searchParams}: {
         preload('/nb/assets/' + font + '.woff2', {as: 'font', type: 'font/woff2', crossOrigin: 'anonymous'});
     }
     // 首屏并行预载菜单模块，尽早准备轮播和交互。
-    preloadModule('/nb/menu.mjs?address=20261216c', {as: 'script'});
+    preloadModule('/nb/menu.mjs?motion=20261217c', {as: 'script'});
     // 预览外观参数出现多次时只采用第一项，其余首页内容沿用正常入口。
     const {look} = await searchParams;
     // 输出结构化数据前转义小于号，避免内容被浏览器解释成脚本标签。
     return (
         <div>
-            <link rel="stylesheet" href="/nb/menu.css?pick=20261216" precedence="nb-design"/>
+            <link rel="stylesheet" href="/nb/menu.css?motion=20261217c" precedence="nb-design"/>
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{__html: JSON.stringify(restaurantJsonLd).replace(/</g, '\\u003c')}}

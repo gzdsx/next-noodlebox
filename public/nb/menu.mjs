@@ -63,14 +63,11 @@ export function mount(shadowRoot, db, bridge) {
       style.overflow = 'hidden';
     } else if (!active) restoreOverflow?.();
   }
-  function previousNote() {
-    try {return view.sessionStorage.getItem('nb.orderNote') || ''} catch {return ''}
-  }
   let orbitSurface, orbitProgram, releaseTimer;
   // 重复使用粒子画布，离开当前布局时释放占用的图形资源。
   function releaseOrbit(){
     clearTimeout(releaseTimer);
-    orbitProgram?.destroy();
+    try { orbitProgram?.destroy() } catch {}
     orbitSurface=orbitProgram=null;
   }
   function takeOrbit(canvas){
@@ -91,13 +88,134 @@ export function mount(shadowRoot, db, bridge) {
     orbitSurface.remove();
     releaseTimer=setTimeout(releaseOrbit,8000);
   }
-  let splitGrid=false, pendingGrid=null;
+  // 以当前网页的帧间隔为准。不给设备型号打分，不读 GPU 身份，也不上传性能数据。
+  // 一次点餐只自动降档，不因弹窗、翻页或偶尔恢复流畅反复启动特效。
+  const motion = new view.EventTarget();
+  const preference = view.matchMedia('(prefers-reduced-motion: reduce)');
+  const speedKey = 'nb.stillUntil.v1', ttl = 30 * 60 * 1000;
+  let remembered = false;
+  try {
+    const left = Number(view.sessionStorage.getItem(speedKey)) - Date.now();
+    remembered = left > 0 && left <= ttl;
+  } catch {} // 隐私浏览禁用存储时只对当前页面生效。
+  motion.matches = false;
+  let lastFrame = 0, span = 0, count = 0, slowWindows = 0, stalls = 0, probeId = 0, probeEnd = 0;
+  let skipped = 0, uneven = 0, samples = 0;
+  // 触屏按下、列表滚动和惯性滚动期间，停止背景绘制。滑动和按钮仍由原来的菜单处理。
+  const activity = new view.EventTarget();
+  let interacting = false, touchId = null, resumeTimer = 0;
+  function setBusy(busy) {
+    if (busy === interacting || motion.matches || dead) return;
+    interacting = busy;
+    body.classList.toggle('nb-busy', busy);
+    activity.dispatchEvent(new view.Event('change'));
+  }
+  function idleSoon() {
+    clearTimeout(resumeTimer);
+    if (touchId === null && interacting)
+      resumeTimer = setTimeout(()=>setBusy(false), 240);
+  }
+  function onInput(event) {
+    if (motion.matches || dead || owner.hidden) return;
+    if (event.type === 'pointerdown') {
+      if (!event.isPrimary || event.button !== 0) return;
+      if (event.pointerType === 'mouse') {probe();return}
+      touchId = event.pointerId;
+    }
+    setBusy(true);
+    idleSoon();
+    probe();
+  }
+  function endInput(event) {
+    if (event.pointerId !== undefined && touchId !== event.pointerId) return;
+    touchId = null;
+    if (interacting) idleSoon();
+  }
+  function staticMenu(reason) {
+    if (motion.matches || dead) return;
+    motion.matches = true;
+    clearTimeout(resumeTimer); touchId = null; interacting = false;
+    body.classList.remove('nb-busy');
+    skin.classList.add('nb-still');
+    if (reason === 'slow') {
+      try {view.sessionStorage.setItem(speedKey, String(Date.now() + ttl))} catch {}
+    }
+    cancelAnimationFrame(probeId); probeId = 0;
+    fxVisibility.disconnect();
+    motion.dispatchEvent(new view.Event('change'));
+    for (const light of body.querySelectorAll('.board-light')) {
+      light.clean?.(); light.replaceChildren();
+    }
+    releaseOrbit();
+    // 此处仅取消装饰，不重绘页面，保留选项、滚动位置和正在进行的加购。
+    for (const node of body.querySelectorAll('.hero .turntable,.hero .burst,.hero .pitch p,.hero .nb-hero-title,.hero .swoosh')) {
+      for (const a of node.getAnimations?.() || []) a.cancel();
+    }
+  }
+  function forgetFrames() {lastFrame = span = count = slowWindows = stalls = skipped = uneven = samples = 0}
+  function frameSample(time) {
+    if (motion.matches || owner.hidden || time === lastFrame) return;
+    const gap = time - lastFrame;
+    if (!lastFrame || gap > 3000 || gap < 0) {forgetFrames(); lastFrame = time; return}
+    lastFrame = time;
+    // 连续三帧各等了近十分之一秒时，优先把主线程交还点餐，不再等两个完整窗口。
+    stalls = gap >= 95 ? stalls + 1 : 0;
+    // 连续掉到约 20 帧时快速止损。偶尔一次卡顿不触发。
+    samples++;
+    uneven = gap >= 43 ? uneven + 1 : 0;
+    if (stalls >= 3 || uneven >= 6) {staticMenu('slow');return}
+    if (gap >= 46) skipped++;
+    // 单次加载或长停顿最多计 100ms，须连续两个半秒窗口都不足约 32 帧才切换。
+    span += Math.min(gap, 100); count++;
+    if (span < 500) return;
+    // 也统计明显卡顿的比例，防止连续快慢帧交替被平均帧率掩盖。
+    const strained = count * 1000 < span * 32 || (skipped >= 3 && skipped * 4 >= count);
+    slowWindows = strained ? slowWindows + 1 : 0;
+    span = count = skipped = 0;
+    if (slowWindows >= 2) staticMenu('slow');
+  }
+  // 轮播不在视口时，菜单首次出现和操作后只短暂测量。不常驻第二条渲染循环。
+  let sceneActive = false;
+  function probe(continuous=false) {
+    if (motion.matches || owner.hidden || dead || sceneActive || probeId) return;
+    if (continuous !== true) forgetFrames();
+    probeEnd = view.performance.now() + 1550;
+    function tick(time) {
+      probeId = 0;
+      if (motion.matches || owner.hidden || sceneActive) return;
+      frameSample(time);
+      if (!motion.matches && time < probeEnd) probeId = requestAnimationFrame(tick);
+    }
+    probeId = requestAnimationFrame(tick);
+  }
+  function pauseProbe(continuous=false) {
+    cancelAnimationFrame(probeId); probeId = 0;
+    if(continuous !== true) forgetFrames();
+  }
+  function initPerformance() {
+    if (preference.matches || remembered || view.navigator.connection?.saveData || !body.animate) {
+      staticMenu('initial'); return;
+    }
+    listenLocal(preference,'change',()=>{if(preference.matches)staticMenu('preference')});
+    listenLocal(owner,'visibilitychange',()=>{pauseProbe(); if(!owner.hidden)probe()});
+    listenLocal(view,'pagehide',pauseProbe);
+    listenLocal(view,'pageshow',probe);
+    listenLocal(body,'pointerdown',onInput,{passive:true,capture:true});
+    for (const type of ['pointerup','pointercancel','blur','pagehide'])
+      listenLocal(view,type,endInput,{passive:true,capture:true});
+    listenLocal(owner,'visibilitychange',endInput);
+    listenLocal(view,'scroll',onInput,{passive:true});
+    listenLocal(body,'scroll',onInput,{passive:true,capture:true});
+    probe();
+  }
+  let splitGrid=false, pendingGrid=null, resumeRows=null;
   function fillGrid(grid,ids){
     if(!grid)return;
-    let index=20;
+    let index=grid.childElementCount || 20;
     function more(){
       if(!grid.isConnected||dead)return;
-      const end=Math.min(ids.length,index+32);
+      if(!layer.hidden){pendingGrid={grid,items:ids};return}
+      const end=Math.min(ids.length,index+(motion.matches?6:32));
       grid.insertAdjacentHTML('beforeend',ids.slice(index,end).map(card).join(''));
       index=end;
       if(index<ids.length)requestAnimationFrame(more);
@@ -124,8 +242,9 @@ export function mount(shadowRoot, db, bridge) {
   // 销毁顺序要覆盖弹窗、动画、监听和容器，防止第二次挂载时同一点击响应两次。
   function destroy() {
     if (dead) return;
-    dead = true;pendingGrid=null;
+    dead = true;pendingGrid=resumeRows=null;
     lifecycle.abort();
+    railObserver?.disconnect();
     sheetEvents(false);
     restoreOverflow?.();
     disposer?.();
@@ -572,8 +691,9 @@ function visibleBanner(hero,options={}){
 function playBoard(box,key){
  if(!box)return;
  box.clean?.();box.dataset.look=key;
+ if (motion.matches) {box.replaceChildren();return}
  const scene=document.createElement('div');
- const reduce=matchMedia('(prefers-reduced-motion: reduce)'),anims=[];
+ const reduce=motion,anims=[];
  function register(el,kf,start,duration,easing){
   const a=el.animate(kf,{duration:duration*1000,delay:start*1000,iterations:Infinity,easing,fill:'both'});
   if(reduce.matches){a.pause();a.currentTime=5300}
@@ -604,7 +724,7 @@ function playBoard(box,key){
  let visible=true,paused=false,away=false,done=false;
  const events=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:events.signal});
  function sync(){
-  const hold=reduce.matches||!visible||document.hidden||!layer.hidden||away;
+  const hold=interacting||reduce.matches||!visible||document.hidden||!layer.hidden||away;
   if(done||paused===hold)return;
   paused=hold;box.classList.toggle('fx-still',hold);
   for(const a of anims)hold?a.pause():a.play()
@@ -614,7 +734,7 @@ function playBoard(box,key){
  const io=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()},visibleBanner(banner));
  io.observe(banner||box);
  const mo=new MutationObserver(sync);mo.observe(layer,{attributes:true,attributeFilter:['hidden']});
- on(reduce,'change',sync);on(document,'visibilitychange',sync);
+ on(activity,'change',sync);on(reduce,'change',sync);on(document,'visibilitychange',sync);
  on(window,'pagehide',()=>{away=true;sync()});on(window,'pageshow',()=>{away=false;sync()});
  sync();
  box.clean=()=>{done=true;events.abort();mo.disconnect();io.disconnect();ro.disconnect();anims.forEach(a=>a.cancel());box.clean=null}
@@ -661,9 +781,12 @@ function switchLook(index,animate=true){
  const tag=$('#cost'),badge=heroPrice(p,key);
  tag.classList.toggle('dual',badge.dual);
  tag.innerHTML=badge.html;
- playBoard($('.board-light',hero),key);
+ // 菜单默认滚到菜品区域，等横幅真正可见再生成背景装饰。
+ const light=$('.board-light',hero);
+ if(hero.dataset.revealed || (!phoneLayout.matches&&!hero.classList.contains('menu-hero')))playBoard(light,key);
+ else light.dataset.look=key;
  hero.dispatchEvent(new Event('dishchange'));
- if(animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(animate&&!motion.matches){
   for(const node of [$('.pitch .nb-hero-title'),$('.pitch p')])node.animate([{translate:'0 28px',opacity:.1},{translate:'0 0',opacity:1}],{duration:540,easing:'cubic-bezier(.16,1,.3,1)'});
   $('.swoosh').animate([{scale:'0 1'},{scale:'1 1'}],{duration:620,easing:'cubic-bezier(.16,1,.3,1)'});
  }
@@ -757,10 +880,9 @@ window.spiceOrbit=function(canvas){
 /* Animated garnish. A small perspective renderer for projected, lit surfaces and particles. */
 window.wokScene=function(hero){
  const qs=s=>hero.querySelector(s),model=qs('.model'),table=qs('.turntable'),canvas=qs('#particles'),ctx=canvas.getContext('2d');
+ if(!ctx){staticMenu('canvas');return}
  const orbit=takeOrbit(qs("#orbit"));
- const low=matchMedia('(prefers-reduced-motion: reduce)'),pi=Math.PI,tau=2*pi,{sin,cos}=Math;
- const star=Array.from({length:32},(_,i)=>{const a=tau*i/32,r=i%2?40:50;return (50+r*sin(a))+'% '+(50-r*cos(a))+'%'}).join(',');
- qs('.burst').style.setProperty('--star','polygon('+star+')');
+ const low=motion,pi=Math.PI,tau=2*pi,{sin,cos}=Math;
  let aimPoint=null,hover=0,target=0,fid=0,last=-100,inside=true,px=0,py=0,x=0,y=0,drag=null,st=0,scale=1,burst=[],running=false;
  let width=0,compact=innerWidth<780,hasInk=false,dirty=false;
  function resize(entries){
@@ -812,6 +934,7 @@ window.wokScene=function(hero){
   }
   const {img,side,pixels,g,ready}=page;
   const left=(slot%10)*pixels,top=Math.floor(slot/10)*pixels;
+  if(!g)throw new Error('Canvas unavailable');
   if(!ready[slot]){
    const u=tilt+.46*(2*slot/steps-1),su=sin(u),cu=cos(u),factor=pixels/side;
    g.setTransform(factor,0,0,factor,left+pixels*.5,top+pixels*.5);
@@ -846,6 +969,10 @@ window.wokScene=function(hero){
  }
  const onionLooks=new Set(['wok','jade','rice','blue','ruby','duck']),chiliLooks=new Set(['wok','munch','dan','ruby']);
  function render(t){
+  if(disposed||motion.matches)return;
+  try {paintScene(t)} catch {staticMenu('canvas')}
+ }
+ function paintScene(t){
   if(!ctx)return; const key=hero.dataset.look;hover+=(target-hover)*.12;orbit?.render(t,px,py,key,hover);
   
   table.style.transform=`translate3d(${px*13}px,${py*9+5*sin(t*1.45)}px,0) rotateX(${py*-9+cos(t)*1.6}deg) rotateY(${px*13+2*sin(t*.76)}deg) rotateZ(${(key==='wok'||key==='rice'?10:key==='munch'?-6:key==='dan'?0:key==='kids'?-7:-4)+px*2.7+1.6*sin(t)}deg)`;
@@ -886,6 +1013,8 @@ window.wokScene=function(hero){
  }
  function run(ms){
   if(!running)return;
+  frameSample(ms);
+  if(!running||motion.matches)return;
   fid=requestAnimationFrame(run);observe(ms);
   if(ms+.8<next)return;
   const step=1000/pace;
@@ -901,10 +1030,12 @@ window.wokScene=function(hero){
   render(ms/1000)
  }
  function toggle(){
-  const show=!disposed&&inside&&!away&&!document.hidden&&!document.body.classList.contains('locked');
+  const show=!interacting&&!disposed&&inside&&!away&&!document.hidden&&!document.body.classList.contains('locked');
   const play=show&&!low.matches;
   if(play===running&&!(show&&low.matches))return;
-  running=play;cancelAnimationFrame(fid);
+  running=play;sceneActive=play;cancelAnimationFrame(fid);
+  // 监测在粒子循环和短时采样之间交接，手势频繁时也不丢失正在累计的慢帧。
+  if(play)pauseProbe(!!probeId);else if(!disposed)probe(true);
   if(!show){aimPoint=null;target=x=y=0;return}
   if(dirty)resize();
   if(play){
@@ -914,22 +1045,19 @@ window.wokScene=function(hero){
  function aim(e){if(running)aimPoint=e}
  const events=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:events.signal});
  on(hero,'pointermove',aim);on(hero,'pointerleave',()=>{aimPoint=null;target=x=y=0});
- const swipe=hero.dataset.swipe==='full'?hero:model;
- on(swipe,'pointerdown',e=>{if(e.isPrimary&&e.button===0)drag=[e.clientX,e.clientY]});
- on(swipe,'pointercancel',()=>{drag=null;aimPoint=null;target=x=y=0});
- on(swipe,'pointerup',e=>{if(drag&&Math.abs(e.clientX-drag[0])>48&&Math.abs(e.clientY-drag[1])<75){st=performance.now();heroStep(e.clientX<drag[0]?1:-1)}drag=null;if(e.pointerType==='touch'){aimPoint=null;target=x=y=0}});
- on(swipe,'click',e=>{if(st&&performance.now()-st<360)e.stopPropagation()});
+ on(hero,'pointercancel',()=>{aimPoint=null;target=x=y=0});
+ on(hero,'pointerup',e=>{if(e.pointerType==='touch'){aimPoint=null;target=x=y=0}});
  window.wokBurst=()=>{if(!running)return;const now=performance.now()/1000;orbit?.fire(now);burst=Array.from({length:58},()=>({time:now,a:rand()*tau,r:280+rand()*300,s:rand()*6+2,c:rand()>.35?'#ffde31':'#fffae4'}))};
  const ro=new ResizeObserver(resize);ro.observe(model);
  const io=new IntersectionObserver(([e])=>{inside=e.isIntersecting;toggle()},visibleBanner(hero));
  io.observe(phoneLayout.matches&&hero.classList.contains('menu-hero')?hero:model);
  const observer=new MutationObserver(toggle);observer.observe(document.getElementById('layer'),{attributes:true,attributeFilter:['hidden']});
- on(document,'visibilitychange',toggle);on(low,'change',toggle);
+ on(activity,'change',toggle);on(document,'visibilitychange',toggle);on(low,'change',toggle);
  on(window,'pagehide',()=>{away=true;toggle()});
  on(window,'pageshow',()=>{away=false;toggle()});
  on(hero,'dishchange',()=>{if(low.matches)render(0)});
  dirty=true;toggle();
- return ()=>{disposed=true;running=false;cache.length=0;observer.disconnect();parkOrbit(orbit);events.abort();cancelAnimationFrame(fid);ro.disconnect();io.disconnect();window.wokBurst=null}
+ return ()=>{disposed=true;running=sceneActive=false;cache.length=0;observer.disconnect();parkOrbit(orbit);events.abort();cancelAnimationFrame(fid);ro.disconnect();io.disconnect();window.wokBurst=null}
 };
 
 ;
@@ -1074,7 +1202,7 @@ const $=(s,el=document)=>el.querySelector(s), $$=(s,el=document)=>[...el.querySe
 const root=$('#root'),layer=$('#layer'),topbar=$('#top'),bottom=$('#dock'),foot=$('#foot');
 const {products,menu:cats,photos,gallery}=db;
 // Keep the sheet and its controls above the mobile software keyboard.
-let viewportFrame=0;
+let viewportFrame=0,railObserver=null;
 // 用手机当前可见区域计算弹窗位置，键盘升起时仍要看得到备注和确认按钮。
 function fitSheet(){
  cancelAnimationFrame(viewportFrame);
@@ -1103,8 +1231,9 @@ function fitSheet(){
    const pane=focused.closest('.nb-choices,.panel');
    if(!pane)return;
    const box=pane.getBoundingClientRect(),field=focused.getBoundingClientRect();
+   const top=box.top+(pane.querySelector('.nb-rail')?.offsetHeight||0);
    if(field.bottom>box.bottom-8)pane.scrollTop+=field.bottom-box.bottom+12;
-   else if(field.top<box.top+8)pane.scrollTop+=field.top-box.top-12;
+   else if(field.top<top+8)pane.scrollTop+=field.top-top-12;
   }
  });
 }
@@ -1124,11 +1253,16 @@ let page='',section='',query='',lastFocus,tm,disposer,heroIndex=0;
 let currentPick = null;
 function close(){
  if(layer.hidden)return;
+ railObserver?.disconnect();railObserver=null;
  currentPick = null;
  layer.hidden=true;sheetEvents(false); layer.innerHTML='';document.body.classList.remove('locked');lockPage(false);
  for(let n of [root,topbar,foot,bottom])n.inert=false;
  if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});
  lastFocus=null;
+ if(resumeRows) {
+   const append=resumeRows;resumeRows=null;
+   requestAnimationFrame(()=>requestAnimationFrame(append));
+ }
  // 商品直达页的背景列表等弹窗关闭再补齐。沿用现有分帧填充，不保留跨页面数据。
  if(pendingGrid){
    const {grid,items}=pendingGrid;
@@ -1137,6 +1271,7 @@ function close(){
  }
 }
 function modal(markup,cls=''){
+ railObserver?.disconnect();railObserver=null;
  if(layer.hidden)lastFocus=document.activeElement;
  layer.hidden=false;sheetEvents(true);
  document.body.classList.add('locked');lockPage(true);
@@ -1219,17 +1354,17 @@ function warmNext(){
 let carousel, manualPause=false;
 // 自动轮播与手动切换共用状态，页面不可见时不要继续消耗动画资源。
 function rotateDishes(hero){
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const reduced=motion;
  const control=$('.cycle-toggle',hero),ring=$('.cycle-ring circle',control),label=$('#dish-label',hero);
  const events=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:events.signal});
  let inView=false,held=false,away=false,disabled=manualPause||reduced.matches,timeout,preload,progress,disposed=false;
- function available(){return !disabled&&!disposed&&!hero.hidden&&!hero.querySelector("#cost :focus-visible")&&!held&&!away&&inView&&!document.hidden&&layer.hidden&&hero.isConnected}
+ function available(){return !interacting&&!disabled&&!disposed&&!hero.hidden&&!hero.querySelector("#cost :focus-visible")&&!held&&!away&&inView&&!document.hidden&&layer.hidden&&hero.isConnected}
  function restart(){
   clearTimeout(timeout);clearTimeout(preload);warmed=[];
   progress?.cancel();progress=null;
   label.setAttribute('aria-live',disabled?'polite':'off');
   if(!available()||looks.length<2)return;
-  preload=setTimeout(()=>{if(available())warmNext()},dishInterval-2300);
+  if(!reduced.matches)preload=setTimeout(()=>{if(available())warmNext()},dishInterval-2300);
   timeout=setTimeout(()=>{if(available())heroStep(1)},dishInterval);
   if(!reduced.matches)progress=ring.animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:dishInterval,fill:'forwards'});
  }
@@ -1241,7 +1376,7 @@ function rotateDishes(hero){
  }
  on(control,'click',()=>{manualPause=disabled=!disabled;update();hero.dispatchEvent(new Event('cyclechange'))});
  on(reduced,'change',()=>{disabled=manualPause||reduced.matches;update()});
- on(document,'visibilitychange',restart);
+ on(activity,'change',restart);on(document,'visibilitychange',restart);
  on(window,'pagehide',()=>{away=true;restart()});
  on(window,'pageshow',e=>{if(e.persisted){away=false;restart()}});
  on(hero,'pointerdown',()=>{held=true;restart()});
@@ -1284,13 +1419,24 @@ function mountFeatured(){
  if(looks.length===1)$('.slider',root).classList.add('nb-one');
  
  const hero=$(".hero",root);
+ // 手势独立于图形场景，静态时仍能手动切换、选份量和点菜。
+ const star=Array.from({length:32},(_,i)=>{const a=(Math.PI*2)*i/32,r=i%2?40:50;return (50+r*Math.sin(a))+'% '+(50-r*Math.cos(a))+'%'}).join(',');
+ $('.burst',hero).style.setProperty('--star','polygon('+star+')');
+ const handle=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:handle.signal});
+ let drag=null,st=0;
+ const swipe=hero.dataset.swipe==='full'?hero:$('.model',hero);
+ on(swipe,'pointerdown',e=>{if(e.isPrimary&&e.button===0)drag=[e.clientX,e.clientY]});
+ on(swipe,'pointercancel',()=>{drag=null});
+ on(swipe,'pointerup',e=>{if(drag&&Math.abs(e.clientX-drag[0])>48&&Math.abs(e.clientY-drag[1])<75){st=performance.now();heroStep(e.clientX<drag[0]?1:-1)}drag=null;});
+ on(swipe,'click',e=>{if(st&&performance.now()-st<360)e.stopPropagation()});
  let frame=0, delay=0, stopScene, near=false, stopped=false;
- const ready=()=>near && !document.hidden && layer.hidden && hero.isConnected && !stopped && !stopScene;
+ const ready=()=>!interacting && !motion.matches && near && !document.hidden && layer.hidden && hero.isConnected && !stopped && !stopScene;
  const waitVisible=new IntersectionObserver(([entry])=>{near=entry.isIntersecting;schedule()},visibleBanner(hero,{rootMargin:'48px'}));
  const waitSheet=new MutationObserver(schedule);
  function release(){
    waitVisible.disconnect();
    waitSheet.disconnect();
+   activity.removeEventListener('change',schedule);
    owner.removeEventListener('visibilitychange',schedule);
    clearTimeout(delay);
    cancelAnimationFrame(frame);
@@ -1302,17 +1448,37 @@ function mountFeatured(){
    delay=setTimeout(()=>{
      frame=requestAnimationFrame(()=>{
        if(!ready())return;
+       // 正在连续掉帧时先让采样结束，避免在慢机上抢先创建 3D 画布。
+       if(probeId && (samples<6 || uneven>=3 || slowWindows>0)){schedule();return}
        release();
-       stopScene=window.wokScene(hero);
+       hero.dataset.revealed='yes';
+        try {
+          const light=$('.board-light',hero);
+          if(!light.clean)playBoard(light,hero.dataset.look);
+          stopScene=window.wokScene(hero);
+          if(motion.matches)stopEffects();
+        } catch { staticMenu('canvas') }
      });
    },orbitProgram?0:280);
  }
- waitVisible.observe(hero);
- waitSheet.observe(layer,{attributes:true,attributeFilter:['hidden']});
- owner.addEventListener('visibilitychange',schedule);
- const stopEffects=()=>{stopped=true;release();stopScene?.()};
+ function stopEffects(){
+   stopped=true;release();stopScene?.();stopScene=null;
+   if(motion.matches){
+     const surface=$('#particles',hero);
+     if(surface)surface.width=surface.height=1;
+     $('.turntable',hero).style.removeProperty('transform');
+     releaseOrbit();
+   }
+ }
+ if(!motion.matches){
+   waitVisible.observe(hero);
+   waitSheet.observe(layer,{attributes:true,attributeFilter:['hidden']});
+   activity.addEventListener('change',schedule);
+   owner.addEventListener('visibilitychange',schedule);
+   on(motion,'change',stopEffects);
+ }
  const controls=carousel=rotateDishes(hero);
- return ()=>{controls.destroy();carousel=null;stopEffects();$(".board-light",hero)?.clean?.()}
+ return ()=>{controls.destroy();carousel=null;handle.abort();stopEffects();$(".board-light",hero)?.clean?.()}
 }
 function home(){
  const look=new URLSearchParams(location.search).get('look');
@@ -1330,7 +1496,7 @@ function heroStep(d){
  heroIndex=(heroIndex+d+special.length)%special.length;
  switchLook(heroIndex, !!d);
  carousel?.restart();
- if(d&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(d&&!motion.matches){
  $('.turntable').animate([{opacity:.15,scale:'.76',rotate:Math.sign(d)*26+'deg'},{scale:'1.06',offset:.65},{opacity:1,scale:'1',rotate:'0deg'}],{duration:640,easing:'ease-out'});
  window.wokBurst?.();$('.burst').animate([{scale:'.45',opacity:0},{scale:'1.13',opacity:1,offset:.7},{scale:'1',opacity:1}],{duration:540,easing:'ease-out'})
  }
@@ -1344,12 +1510,13 @@ const fxVisibility=new IntersectionObserver(entries=>{
 // 只观察真正需要循环动画的装饰项，离开视口后暂停。
 function watchDecorations(){
  fxVisibility.disconnect();
+ if(motion.matches)return;
  fxVisibility.observe($('.foot-draw',foot));
  for(const node of $$('.ticker,.ld-ticket,.cards .dish-card:nth-child(-n+4) .cutout',root))fxVisibility.observe(node);
 }
 
 ;
-let orderNote=previousNote();
+
 function munchSize(id){
  const p=products[id],label=({101071:'Personal',17067:'Mini',38099:'Medium',16593:'Large'})[id];
  const match=p?.desc?.match(/(\d+)\s*[″"]/);
@@ -1439,7 +1606,7 @@ function shop(){
      writeMenuLocation(cats[i],true)
     }
    }
-   cleanup=phoneMenu(i)
+   cleanup=phoneMenu(i,!!pos)
   }else if(isCategory()||page==='search')shopGrid();
   else{splitGrid=switchingScreen&&!pos&&dishes.length>36;try{shopGrid(!!looks.length);if(splitGrid)fillGrid($('.cards',root),dishes);}finally{splitGrid=false}cleanup=mountMenuShowcase()}
   if(pos){
@@ -1518,7 +1685,7 @@ async function finishPick(box, button, qty) {
   if (!box.isConnected) return;
   let start;
   try {
-    if (!document.hidden && button.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!document.hidden && button.animate && !motion.matches) {
       // 手机加购键紧贴底栏，从菜图起飞更清楚。图在屏外时从按钮出发。
       const pic = phoneLayout.matches && $('.main-pic', box)?.getBoundingClientRect();
       const from = pic && pic.width && pic.top >= 0 && pic.bottom < view.innerHeight
@@ -1632,10 +1799,10 @@ function product(id,edit=-1,portion){
   if(target.dataset.do?.startsWith('step:')){draft.qty=Math.max(1,Math.min(lineLimit(p),draft.qty+Number(target.dataset.do.split(':')[1])));update()}
  };
  // 同一时间只提交一次。等候时换菜，原请求结束后要恢复当前菜的按钮。
- currentPick = {update};
+ currentPick = {update, itemNote:draft.itemNote || ''};
  addButton.onclick = async () => {
    if (dead || inFlight || addButton.disabled) return;
-   const note = $('.nb-note textarea', box)?.value ?? orderNote;
+   const note = $('.nb-note textarea', box)?.value ?? '';
    const line = {id:draft.id, qty:draft.qty, choices:[...draft.choices],
      extras:[...draft.extras], redeem:draft.redeem};
    inFlight = true;
@@ -1645,9 +1812,7 @@ function product(id,edit=-1,portion){
    try {
      const added = await bridge.add(line, note);
      if (!dead && added) {
-       orderNote = note;
        if (box.isConnected) await finishPick(box, addButton, line.qty);
-       else currentPick?.syncNote?.();
      }
    } catch (reason) {
      if (!dead) toast(reason instanceof Error && reason.message ? reason.message : 'We could not add this item. Please try again.');
@@ -1667,7 +1832,7 @@ function product(id,edit=-1,portion){
 // group. Hand the visible position directly to native scrolling on first use.
 // 自动移动和手指拖动要移交同一条分类栏，保留焦点和顾客最后停留的位置。
 function introduceCategories(strip,signal){
- const track=strip.firstElementChild,reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ const track=strip.firstElementChild,reduce=motion;
  const once=new AbortController();
  const on=(el,name,fn,opts={})=>el.addEventListener(name,fn,{...opts,signal:once.signal});
  let drift=null;
@@ -1739,8 +1904,8 @@ function menuDrag(listen,el,move,end,mouseOnly=false){
 
 // A single category is mounted at rest. Build its neighbour only for a drag.
 // 手机静止时只保留当前分类，手势需要时再创建相邻列表，降低长菜单占用的内存。
-function phoneMenu(initial){
- const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+function phoneMenu(initial,restoring=false){
+ const reduce=motion;
  const events=new AbortController();
  const listen=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:events.signal});
  const wrap=i=>(i+cats.length)%cats.length;
@@ -1790,7 +1955,23 @@ function phoneMenu(initial){
   pane.innerHTML=visible.map(itemRow).join('');
   return pane
  }
- let current=makePane(selected),neighbour=null,dir=0;
+ let current=makePane(selected,!restoring),neighbour=null,dir=0;
+ let moreFrame=0, deferredDrag=null;
+ function fillRows(pane,i){
+   cancelAnimationFrame(moreFrame);moreFrame=0;deferredDrag=resumeRows=null;
+   const items=cats[i].items;
+   function append(){
+     moreFrame=0;
+     if(events.signal.aborted||dead||current!==pane||!pane.isConnected||selected!==i)return;
+     // 点开选项或横滑分类，暂缓插入屏幕外商品。仅恢复当前分类，旧页面已经失效。
+     if(!layer.hidden){resumeRows=append;return}
+     if(dragWidth||dragFrame){deferredDrag=append;return}
+     const done=pane.childElementCount,step=reduce.matches||interacting?4:8;
+     pane.insertAdjacentHTML('beforeend',items.slice(done,done+step).map(itemRow).join(''));
+     if(pane.childElementCount<items.length)moreFrame=requestAnimationFrame(append);
+   }
+   if(pane.childElementCount<items.length)moreFrame=requestAnimationFrame(()=>{moreFrame=requestAnimationFrame(append)});
+ }
  // At most the two adjacent categories during one gesture. Never cache old pages.
  const nearby=new Map();
  let dragFrame=0,dxPending=0,dragWidth=0,dragTop=0,slide=null;
@@ -1799,6 +1980,8 @@ function phoneMenu(initial){
   dragFrame=0;dragWidth=0;dxPending=0;
   neighbour?.remove();neighbour=null;nearby.clear();dir=0;
   current.style.transform='';
+  if(deferredDrag&&!events.signal.aborted)moreFrame=requestAnimationFrame(deferredDrag);
+  deferredDrag=null;
  }
  function drawDrag(){
   dragFrame=0;
@@ -1823,7 +2006,9 @@ function phoneMenu(initial){
   current.style.transform='translateX('+move+'px)';
   neighbour.style.transform='translateX('+(move+dir*dragWidth)+'px)'
  }
- viewport.append(current);
+ viewport.append(current);fillRows(current,selected);
+ // 点菜时结束分类栏的自动滚动和列表入场，避免弹窗下面还有动效消耗资源。
+ listen(viewport,'pointerdown',()=>{stopDrift();slide?.cancel();slide=null},{passive:true});
  // Row taps and the Add action share the existing option picker and cart.
  listen(viewport,'click',e=>{
   if(e.target.closest('button'))return;
@@ -1841,16 +2026,12 @@ function phoneMenu(initial){
    return
   }
   slide?.cancel();slide=null;
-  const next=fromDrag&&neighbour?neighbour:makePane(i);
+  const next=fromDrag&&neighbour?neighbour:makePane(i,true);
   const start=fromDrag&&neighbour?Math.min(dragWidth,Math.max(-dragWidth,dxPending))+dir*dragWidth:direction*14;
   if(dragFrame)cancelAnimationFrame(dragFrame);
   dragFrame=0;dragWidth=0;dxPending=0;nearby.clear();
-  if(fromDrag&&next===neighbour){
-    const rest=cats[i].items.slice(next.childElementCount);
-    if(rest.length)next.insertAdjacentHTML('beforeend',rest.map(itemRow).join(''));
-  }
   next.className='pm-pane';next.style.cssText='';next.removeAttribute('aria-hidden');next.inert=false;
-  viewport.replaceChildren(next);current=next;neighbour=null;dir=0;selected=i;
+  viewport.replaceChildren(next);current=next;neighbour=null;dir=0;selected=i;fillRows(next,i);
   viewport.setAttribute('aria-labelledby',buttons[i].id);
   for(const index of [old,i]){
    buttons[index].setAttribute('aria-selected',String(index===i));
@@ -1915,7 +2096,7 @@ function phoneMenu(initial){
   stopDrift=introduceCategories(strip,events.signal);
   if($('.menu-hero',root))listen($('.menu-hero',root),'cyclechange',stopDrift)
  }
- return ()=>{choosePhone=null;watchStrip.disconnect();events.abort();clearGesture();slide?.cancel();stopScreen()}
+ return ()=>{choosePhone=null;resumeRows=deferredDrag=null;cancelAnimationFrame(moreFrame);watchStrip.disconnect();events.abort();clearGesture();slide?.cancel();stopScreen()}
 }
 
 
@@ -1993,12 +2174,12 @@ function mountFavourites(host){
  const viewport=$('.picks-window',host),track=$('.picks-track',host);
  const items=[...track.children],count=items.length;
  const meter=$('.picks-meter',host),fill=meter.firstElementChild;
- const events=new AbortController(),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ const events=new AbortController(),reduce=motion;
  const on=(el,type,fn,opts={})=>el.addEventListener(type,fn,{...opts,signal:events.signal});
  const wrap=i=>((i%count)+count)%count;
  let position=0,first=null,index=-1,stride=0,slots=0,dragStart=0;
  let tween=null,timer,visible=false,hover=false,held=false,away=false;
- const canPlay=()=>!events.signal.aborted&&visible&&!reduce.matches&&!hover&&!held&&!away&&
+ const canPlay=()=>!interacting&&!events.signal.aborted&&visible&&!reduce.matches&&!hover&&!held&&!away&&
   !document.hidden&&layer.hidden&&count>slots&&!viewport.querySelector(':focus-visible');
 
  // Positions are in card widths, so a resize preserves the current dish.
@@ -2114,6 +2295,7 @@ function mountFavourites(host){
   place(position+delta*(e.deltaMode===1?16:e.deltaMode===2?stride:1)/stride);
   timer=setTimeout(()=>travel(Math.round(position),205),140)
  },{passive:false});
+ on(activity,'change',sync);
  on(reduce,'change',()=>{
   sync();
   if(reduce.matches&&!held&&!tween&&stride)place(Math.round(position))
@@ -2134,18 +2316,12 @@ function mountFavourites(host){
 ;
 (() => {
   'use strict';
-  // This form is a draft. Only a successful add/update commits a new note.
-  // 商品备注沿用整单备注，避免选多道菜时把同一句话反复追加给厨房。
+  // 登录草稿仅恢复该商品的备注，下一道菜默认留空，不能继承上一道或整单留言。
   function connectNote(area, output) {
-    area.value = orderNote;
+    area.value = currentPick?.itemNote || '';
     const sync = () => {output.textContent = area.value.trim() ? 'Added' : 'Optional';};
     sync();
-    // 上一道菜还在提交时，下一道菜可能已打开。只同步顾客没有编辑过的整单备注，主动清空也算编辑。
-    let edited = false;
-    area.addEventListener('input', () => { edited = true; sync(); });
-    if (inFlight) currentPick.syncNote = () => {
-      if (!edited) { area.value = orderNote; sync(); }
-    };
+    area.addEventListener('input', sync);
   }
 
   // Reuse the same artwork already shown for the Munchie sizes in the menu.
@@ -2293,6 +2469,21 @@ function mountFavourites(host){
     const nav=node('nav','nb-jumps');
     nav.setAttribute('aria-label','Jump to options');
     const scroll=node('div','nb-choices');
+    // 简介和过敏原属于菜品，放在选项之前。只让快捷栏吸顶，备注和计价仍走原表单。
+    if(desc||info){
+      const intro=node('div','nb-intro');
+      if(desc)intro.append(desc);
+      if(info){
+        info.id='build-allergens';
+        info.tabIndex=-1;
+        intro.append(info);
+      }
+      scroll.append(intro);
+    }
+    const rail=node('div','nb-rail');
+    rail.append(nav);
+    rail.hidden=compact;
+    scroll.append(rail);
     const controls=node('div','nb-misc');
     const undo=node('button','nb-undo',icon('RotateCw',17)+'<span>Undo</span>');
     undo.type='button';undo.setAttribute('aria-label','Undo change');undo.title='Undo last change';
@@ -2300,13 +2491,17 @@ function mountFavourites(host){
     if(info && !compact){
       const help=node('button','nb-info',icon('Info',16)+'Allergens');
       help.type='button';
-      help.onclick=()=>jumpTo(info);
+      help.setAttribute('aria-controls',info.id);
+      help.onclick=()=>{
+        info.focus({preventScroll:true});
+        scroll.scrollTo({top:Math.max(0,info.offsetTop-10),behavior:reduced.matches?'instant':'smooth'});
+      };
       controls.append(help);
     }
-    main.replaceChildren(nav,scroll,bar);
+    main.replaceChildren(scroll,bar);
     const jumps=[],targets=[],summaries=[];
     // 尊重系统减少动画偏好，关闭装饰动画不应妨碍选菜。
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const reduced=motion;
     // 点击就确认选中。滚动只是定位手段，尤其是整页放得下的菜，浏览器根本不会触发 scroll。
     let selected=-1, scheduled=false, pinned=false;
     function selectGroup(index){
@@ -2336,20 +2531,19 @@ function mountFavourites(host){
       if(index!==targets.length-1 && document.activeElement===area)area.blur();
       pinned=true;
       selectGroup(index);
-      // 一屏装得下时原地指出目标。长菜单在末组缺少滚动距离时只补需要的高度。
-      const top=Math.max(0,el.offsetTop-4);
-      const end=bottom.offsetTop+bottom.offsetHeight;
-      const natural=end-scroll.clientHeight;
-      const extra=natural>1 && el!==bottom && el!==info ? Math.max(0,top-natural) : 0;
-      scroll.style.paddingBottom=extra+'px';
-      scroll.scrollTo({top:natural>1?top:0,behavior:motion});
+      const top=scroll.classList.contains('nb-long-list')?el.offsetTop-rail.offsetHeight:scroll.scrollHeight-scroll.clientHeight;
+      scroll.scrollTo({top:Math.max(0,top),behavior:motion});
     }
     function addJump(label,target,kind) {
       const b=node('button','nb-jump','<span class="nb-jump-label">'+icon(kind,16)+'<b></b></span><small class="nb-selection"></small>');
       b.type='button';
       b.querySelector('b').textContent=label;
       b.setAttribute('aria-controls',target.id);
-      b.onclick=()=>{jumpTo(target);if(target.id==='build-note')area.focus({preventScroll:true});};
+      b.onclick=event=>{
+        jumpTo(target);
+        // 触屏和鼠标先定位，点备注框再开始输入。键盘或辅助技术激活时直接交给输入框。
+        if(target===bottom && event.detail===0)area.focus({preventScroll:true});
+      };
       nav.append(b);
       jumps.push(b);targets.push(target);
     }
@@ -2425,12 +2619,12 @@ function mountFavourites(host){
     const bottom=node('section','nb-bottom');
     bottom.id='build-note';
     addJump('Note',bottom,'Pencil');
-    const note=node('label','nb-note','<span>'+icon('Pencil',16)+'Order note <small>For the whole order</small></span><textarea rows="2" maxlength="300" placeholder="Add a note for the kitchen" autocomplete="off"></textarea>');
+    const note=node('label','nb-note','<span>'+icon('Pencil',16)+'Item note <small>For this item only</small></span><textarea rows="2" maxlength="300" placeholder="e.g. No onions in this dish" autocomplete="off"></textarea>');
     const area=note.querySelector('textarea');
     const noteTab=jumps[jumps.length-1];
     if(compact){
-      const fold=node('details','nb-note-fold','<summary>'+icon('Pencil',16)+'Order note <small></small>'+icon('ChevronDown',16)+'</summary>');
-      note.firstElementChild.textContent='For the whole order';
+      const fold=node('details','nb-note-fold','<summary>'+icon('Pencil',16)+'Item note <small></small>'+icon('ChevronDown',16)+'</summary>');
+      note.firstElementChild.textContent='For this item only';
       fold.append(note);
       bottom.append(fold);
       connectNote(area,fold.querySelector('summary small'));
@@ -2441,38 +2635,63 @@ function mountFavourites(host){
       connectNote(area,noteTab.querySelector('.nb-selection'));
       bottom.append(note);
     }
-    if(desc)bottom.append(desc);
-    if(info){
-      info.id='build-allergens';
-      info.tabIndex=-1;
-      bottom.append(info);
-    }
     scroll.append(bottom);
     if(compact){nav.hidden=true;recap.hidden=simple;}
     // 手动拖动、滚轮或键盘滚动后才交回自动跟踪。程序滚动路过的标题不能抢高亮。
+    let lastY=0,gestureFrom=null;
     function track(){
       scheduled=false;
       if(!scroll.isConnected||compact||pinned)return;
-      const pos=scroll.scrollTop;
+      let pos=scroll.scrollTop;
+      const height=rail.offsetHeight;
+      // 某些鼠标一格或一次上滑就会越过整组辣度。只在越过最后一个选项时停一次，
+      // 再滚即可到 Note。保留浏览器的原生滚动，不拦截滚轮、触摸或备注框编辑。
+      if(gestureFrom!==null && scroll.classList.contains('nb-long-list')){
+        const stop=targets[targets.length-2].offsetTop-height;
+        if((gestureFrom<stop-2 && pos>=stop-1) || (gestureFrom>stop+2 && pos<=stop+1)){
+          pos=stop;
+          if(Math.abs(scroll.scrollTop-stop)>1)scroll.scrollTop=stop;
+        }
+      }
+      lastY=pos;
+      const line=pos+height+14;
       let index=0;
       for(let j=1;j<targets.length;j++){
-        if(targets[j].offsetTop>pos+24)break;
+        if(targets[j].offsetTop>line)break;
         index=j;
       }
+      // 短菜单只需滑走简介。长菜单按标题位置判断，不提前跳过最后一组选项。
+      if(!scroll.classList.contains('nb-long-list') && pos>1 && pos+scroll.clientHeight>=scroll.scrollHeight-1)
+        index=targets.length-1;
       if(index!==selected)selectGroup(index);
-      if(scroll.style.paddingBottom && pos+scroll.clientHeight<=bottom.offsetTop+bottom.offsetHeight)
-        scroll.style.removeProperty('padding-bottom');
     }
     if(!compact){
-      const release=()=>{pinned=false};
-      scroll.addEventListener('wheel',e=>{if(e.deltaY)release()},{passive:true});
-      scroll.addEventListener('touchmove',release,{passive:true});
+      // 预先给最后的备注留足滚动距离。键盘、横竖屏及选项换行时重算，不在滚动途中增删留白。
+      function syncStops(){
+        if(!rail.isConnected)return;
+        const height=rail.offsetHeight, room=scroll.clientHeight-height;
+        const long=bottom.offsetTop+bottom.offsetHeight-targets[0].offsetTop>room+1;
+        const tail=long?Math.max(0,room-bottom.offsetHeight):0;
+        scroll.style.scrollPaddingTop=height+'px';
+        scroll.style.setProperty('--nb-tail',tail+'px');
+        scroll.classList.toggle('nb-long-list',long);
+      }
+      railObserver=new ResizeObserver(syncStops);
+      for(const part of [scroll,rail,...targets])railObserver.observe(part);
+      const release=()=>{pinned=false;gestureFrom=null};
+      // 一次滑动包含多次 touchmove 和松手后的惯性，只认这次手势的起点。
+      scroll.addEventListener('touchstart',()=>{gestureFrom=scroll.scrollTop},{passive:true});
+      scroll.addEventListener('touchmove',()=>{pinned=false},{passive:true});
+      scroll.addEventListener('wheel',e=>{
+        if(e.deltaY&&!e.ctrlKey){pinned=false;gestureFrom=lastY}
+      },{passive:true});
       scroll.addEventListener('pointerdown',e=>{if(e.target===scroll)release()},{passive:true});
       scroll.addEventListener('keydown',e=>{
         if(e.target!==area&&['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))release();
       });
       scroll.addEventListener('scroll',()=>{
-        if(!pinned&&!scheduled){scheduled=true;requestAnimationFrame(track)}
+        if(pinned){lastY=scroll.scrollTop;return}
+        if(!scheduled){scheduled=true;requestAnimationFrame(track)}
       },{passive:true});
       // 直接点配菜、点备注或用键盘操作时，导航跟随真正交互的分组。双拼菜以整组为准。
       function markChoice(e){
@@ -2557,7 +2776,7 @@ function resumeSelection(p) {
         choices.some((index,i) => !Number.isSafeInteger(index) || index < 0 || index >= p.options[i].options.length) ||
         !Array.isArray(extras) || extras.length !== p.extras.length ||
         extras.some(value => typeof value !== 'boolean')) return null;
-    return {...defaults(p), qty, choices, extras, redeem};
+    return {...defaults(p), qty, choices, extras, redeem, itemNote:typeof saved.itemNote==='string'?saved.itemNote.slice(0,300):''};
   } catch {return null}
 }
 // A category is a view of the catalogue already loaded for this visit.
@@ -2815,6 +3034,7 @@ window.addEventListener('scroll', () => {
   if (!page) body.classList.toggle('scrolled', scrollY > 70);
 }, {passive:true});
 try {
+  initPerformance();
   footer();
   route();
 } catch (error) {

@@ -4,6 +4,7 @@ import type {ShippingZone} from '@/types';
 // 保存核验时的地址和邮编原值，后续改动任一项都要重新核对。
 type Pair = {address: string; eircode: string};
 export type DeliveryDraft = Pair & {
+    proof?: string;
     verified?: Pair;
     town?: string;
     saved?: boolean;
@@ -14,7 +15,7 @@ export type DeliveryDraft = Pair & {
 };
 
 // Avoid treating road names such as N51 Road or M50 Park as postcodes.
-// Only an Autoaddress lookup can link a code to a specific building.
+// Code format alone never establishes a verified destination.
 // 识别粘贴在地址里的完整邮编，同时避免把道路编号与紧随其后的地名拼成邮编。
 const embedded = /\b(?:[acdefhknprtvwxy][\s–—-]*\d[\s–—-]*\d|d6w)(?!\s+park\b)(?:[\s–—-]*[acdefhknprtvwxy0-9]){4}\b/gi;
 // An incomplete or mistyped suffix left in a pasted address is still a
@@ -32,7 +33,10 @@ export function formatCode(value: string) {
 const codesIn = (address: string) => [...new Set((address.match(embedded) ?? []).map(formatCode))];
 // 收货地址和邮编分字段提交，清理完整邮编时仍要保留房号、楼名和街道。
 const streetOnly = (address: string) => address.replace(embedded, '').split(',')
-    .map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join(', ');
+    .map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean).join(', ')
+    // The existing Laravel delivery check expects the literal zone name.
+    // Only translate a terminal locality, never a building or road prefix.
+    .replace(/(^|, )Droichead [ÁA]tha(?=(?:, (?:(?:Co\.?|County) )?(?:Louth|Meath))?(?:, (?:Ireland|Éire|IE))?$)/iu,'$1Drogheda');
 
 // Saved addresses can predate validation. Keep conflicting codes visible.
 // 历史订单和地址簿可能早于现行核验规则。回填后仍须查询，不能直接沿用旧配送资格。
@@ -144,7 +148,7 @@ export function assessAddress(draft: DeliveryDraft, zones: ShippingZone[]) {
     const lower = address.toLowerCase();
     // Never use an Eircode prefix to infer a fee. Preserve the shop's
     // ordering for multiple locality matches and use only IDs in its list.
-    const town = text(draft.town).toLowerCase().replace(/\s+/g, ' ')
+    const town = text(draft.town).toLowerCase().replace(/\s+/g, ' ').replace(/^droichead [áa]tha\b/u,'drogheda')
         .replace(/,\s*(?:(?:co\.?|county)\s+)?(?:meath|louth|ireland|ie|éire|eire)\.?$/u, '');
     // 只能从店铺返回的配送区选择。Eircode 前三位和搜索建议顺序都不能用于推算费用。
     const localities = zones.filter(zone => isLocality(lower, text(zone.title).toLowerCase()));

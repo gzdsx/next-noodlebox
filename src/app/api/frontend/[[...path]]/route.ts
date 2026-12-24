@@ -2,6 +2,7 @@
 import {NextRequest, NextResponse} from 'next/server';
 import {headers as getHeaders} from "next/headers";
 import {auth} from "@/auth";
+import {acceptDeliveryOrder} from '@/lib/deliveryServer';
 
 // 定义真实的后端基础地址
 // 转发目标取自部署环境，未配置时沿用正式站接口。
@@ -45,6 +46,19 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
         headers
     };
 
+    // Only the website's delivery checkout carries a receipt. It is not
+    // forwarded to Laravel, POS or native clients. Never retry a sent order.
+    let confirmed: ReturnType<typeof acceptDeliveryOrder> = null;
+    if (path === 'orders' && request.method === 'POST') {
+        const order = await request.clone().json().catch(() => null);
+        if (order?.shipping_method === 'flat_rate') {
+            confirmed = acceptDeliveryOrder(String(session?.user?.id ?? ''), order,
+                request.headers.get('x-nb-delivery') ?? '');
+            if (!token || !confirmed) return NextResponse.json({status:'delivery_check',
+                message:'Please refresh and verify your Eircode. No order was sent.'}, {status:422});
+        }
+    }
+
     // 带请求体的方法按原字节流转发，保留表单上传和 JSON 的编码方式。
     if (!['GET', 'HEAD'].includes(request.method)) {
         // 获取原始 Body 字节流
@@ -68,6 +82,17 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
         // 按字节传回结果，保留原接口返回的成功或失败状态码。
         const arrayBuffer = await backendResponse.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
+        if (confirmed && backendResponse.ok) {
+            // Index failure must never turn a valid order into a payment retry.
+            try {
+                const payload = JSON.parse(buffer.toString('utf8'));
+                const id = Number(payload?.data?.order_id ?? payload?.data?.orderID);
+                if (payload?.success !== false &&
+                    (payload?.status == null || ['ok','success','200','201'].includes(String(payload.status).toLowerCase())) &&
+                    (payload?.code == null || [0,200,201].includes(Number(payload.code))) &&
+                    Number.isSafeInteger(id) && id > 0) await confirmed();
+            } catch { console.warn('Order response not indexed'); }
+        }
         return new NextResponse(buffer, {
             headers: responseHeaders,
             status: backendResponse.status,

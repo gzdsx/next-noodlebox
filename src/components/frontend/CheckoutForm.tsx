@@ -8,7 +8,7 @@ import CheckoutSummary, {type CheckoutOrderInfo} from './CheckoutSummary';
 import {orderMoney} from './OrderVisuals';
 import {Label} from '@/components/ui/label';
 import {Button} from '@/components/ui/button';
-import {OrderNote, forgetOrderNote, useOrderNote} from './OrderNote';
+import {OrderNote, useOrderNote} from './OrderNote';
 import {Spinner} from '@/components/ui/spinner';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {useTranslations} from '@/contexts/LocaleContext';
@@ -240,7 +240,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
             // even for collection. Never persist an unfinished delivery edit or
             // forward old formatted_address / postal_code aliases to PayPal.
             // 配送只发送核验后的地址和邮编。自取沿用既有记录，避免把未完成的配送编辑写回账号。
-            // 手机或报价检查过程中核验可能已过期，发单前再核对一次。自取不依赖地址核验。
+            // 手机或报价检查过程中地址可能被编辑，发单前再核对一次。自取不依赖地址核验。
             if (isDelivery && !currentDestination()) return null;
             const destination = isDelivery
                 ? {address: assessment.address, eircode: assessment.code}
@@ -252,7 +252,10 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
             const response = await apiPost('/orders', {
                 ...request, use_points_value: String(fresh.data.use_points_value ?? 0), buyer_note: buyerNote,
                 shipping: {...shipping, name: shipping.name.trim(), phone_number: phone, ...destination},
-            }, {signal: AbortSignal.timeout(35000)});
+            }, {
+                signal: AbortSignal.timeout(35000),
+                headers: isDelivery ? {'X-NB-Delivery': delivery.proof!} : undefined,
+            });
             const data = response?.data;
             const id = Number(data?.order_id ?? data?.orderID);
             if (failed(response) || !Number.isSafeInteger(id) || id <= 0) {
@@ -265,7 +268,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
             if (typeof data.order_no === 'string' || typeof data.order_no === 'number') {
                 orderNumber.current = String(data.order_no).trim();
             }
-            forgetOrderNote();
+            note.clear();
             // 建单后复核实际金额和付款方式。如与确认内容不同，停止继续付款并提示核查。
             const charged = data.order_total ?? data.totalAmount;
             if (data.payment_method !== paymentMethod || cents(charged) !== cents(amounts.total)) {
@@ -290,6 +293,9 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
             if (newOrderId.current) finish('pending');
             else if (!sent && signal.aborted) {
                 if (preflight.current === controller) setPhoneNotice('The check timed out. No order was sent. Please try again.');
+            } else if (sent && error?.httpStatus === 422 && error?.status === 'delivery_check') {
+                setDelivery({address: assessment.address, eircode: assessment.code});
+                setPhoneNotice('Your delivery details changed. Verify your Eircode again. No order was sent.');
             } else if (sent && (error instanceof Error || ![400,401,403,422].includes(Number(error?.httpStatus)))) {
                 setUncertain(true);
             } else {
@@ -524,7 +530,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
                     </p>
                 ) : addressBlocked ? (
                     <div className="nb-route-review">
-                        {addressStep === 'checking' ? <p role="status">Checking your address automatically. No action needed.</p> : <>
+                        {addressStep === 'checking' ? <p role="status">Checking your address…</p> : <>
                             <p>{addressStep === 'review' ? 'Please confirm where to deliver before you place your order.' :
                                 addressStep === 'choose' ? 'Select your delivery address from the results above.' :
                                 addressStep === 'retry' ? 'Check your address and Eircode, then select “Verify Eircode to continue” again.' :

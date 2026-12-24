@@ -16,12 +16,13 @@ import {useTranslations} from "@/contexts/LocaleContext";
 import {useSession} from "next-auth/react";
 import {usePathname} from 'next/navigation';
 import {toast} from "sonner";
+import {addedNote, changedNote, clearNotes} from "@/components/frontend/itemNotes";
 
 
 interface CartContextType {
     items: CartItem[];
     cartReady: boolean;
-    addItem: (item: CartItem) => Promise<boolean>;
+    addItem: (item: CartItem, itemNote?:string) => Promise<boolean>;
     removeItem: (id: number) => Promise<void>;
     updateQuantity: (id: number, quantity: number) => Promise<void>;
     clearCart: () => Promise<void>;
@@ -46,6 +47,10 @@ export function CartProvider({children}: { children: ReactNode }) {
     const owner = session.data?.user?.id;
     const [loadedFor, setLoadedFor] = useState<typeof owner | null>(null);
     const request = useRef(0);
+    // 记录最近一次确认的购物车，用于识别整车逐行删除的最后一项。
+    const confirmedRows = useRef<CartItem[]>([]);
+    const activeOwner = useRef(owner);
+    useEffect(() => {activeOwner.current = owner;}, [owner]);
     const cartReady = session.status === 'unauthenticated' ||
         (session.status === 'authenticated' && loadedFor === owner);
     const [currentProduct, setCurrentProduct] = useState<Product | null>(null);
@@ -68,13 +73,17 @@ export function CartProvider({children}: { children: ReactNode }) {
             try {
                 const next = await loadCarts();
                 // 只接受当前账户的最新响应。
-                if (request.current === run) setItems([...next]);
+                if (request.current === run) {
+                    confirmedRows.current = [...next];
+                    setItems(confirmedRows.current);
+                }
             } catch {
                 if (request.current === run) toast.error('We couldn’t refresh your cart.');
             } finally {
                 if (request.current === run) setLoadedFor(owner);
             }
         } else if (session.status === 'unauthenticated') {
+            confirmedRows.current = [];
             setItems([]);
             setLoadedFor(null);
         }
@@ -95,7 +104,7 @@ export function CartProvider({children}: { children: ReactNode }) {
     }, [items]);
 
     // 加入商品前检查登录情况，需要认证时引导登录。
-    const addItem = async (newItem: CartItem) => {
+    const addItem = async (newItem: CartItem, itemNote = '') => {
         if (session.status === 'authenticated') {
             try {
                 const result = await addCartItem({
@@ -108,7 +117,21 @@ export function CartProvider({children}: { children: ReactNode }) {
                     additional_options: newItem.additional_options,
                 });
                 if(result == null) return false;
+                // 此处保留原服务端返回的购物车行号。备注不进入商品计价或积分接口。
+                const id = Number(result);
+                const previous = cartReady ? items.find(row => Number(row.id) === id) : undefined;
+                if (activeOwner.current !== owner) return true;
                 await fetchItems();
+                if (activeOwner.current !== owner) return true;
+                const current = confirmedRows.current.find(row => Number(row.id) === id);
+                // 部分系统会合并同菜同规格。回读后的数量减去本批，才是此前不该继承新备注的份数。
+                const verified = current && Number(current.product_id) === Number(newItem.product_id)
+                    && Number(current.quantity) >= Number(newItem.quantity);
+                const prior = verified ? {...current,quantity:Number(current.quantity)-Number(newItem.quantity)} : previous;
+                addedNote(String(owner ?? ''),id,prior,newItem,itemNote);
+                if (itemNote && (!owner || !verified)) {
+                    toast.warning('Item added. Please check the item note in your cart.');
+                }
                 toast.success(t('product.addToCart') + ' ✓');
                 return true;
             } catch (e: any) {
@@ -127,8 +150,13 @@ export function CartProvider({children}: { children: ReactNode }) {
             toast.error('We couldn’t confirm the removal. Refresh your cart before trying again.');
             return;
         }
-        setItems(prevItems => prevItems.filter(item => item.id !== id));
-    }, []);
+        if (activeOwner.current !== owner) return;
+        const wasPresent = confirmedRows.current.some(item => Number(item.id) === id);
+        confirmedRows.current = confirmedRows.current.filter(item => Number(item.id) !== id);
+        setItems(prevItems => prevItems.filter(item => Number(item.id) !== id));
+        if (wasPresent && !confirmedRows.current.length) clearNotes(String(owner ?? ''));
+        else changedNote(String(owner ?? ''),id,0);
+    }, [owner]);
 
     // 更新数量前先核对输入值。
     const updateQuantity = useCallback(async (id: number, quantity: number) => {
@@ -138,12 +166,19 @@ export function CartProvider({children}: { children: ReactNode }) {
             toast.error('We couldn’t confirm the new quantity. Refresh your cart before trying again.');
             return;
         }
-        setItems(prevItems => prevItems.map(item => item.id === id ? {...item, quantity: confirmed} : item));
-    }, []);
+        if (activeOwner.current !== owner) return;
+        const resize = (item:CartItem) => Number(item.id) === id ? {...item, quantity: confirmed} : item;
+        confirmedRows.current = confirmedRows.current.map(resize);
+        setItems(prevItems => prevItems.map(resize));
+        if (changedNote(String(owner ?? ''),id,confirmed)) {
+            toast.warning('Quantity changed. Check the notes for each portion.');
+        }
+    }, [owner]);
 
     // 结账成功清空本地购物车时使旧请求失效，防止已买商品重新出现。
     const clearCart = useCallback(async () => {
         ++request.current;
+        confirmedRows.current = [];
         setItems([]);
     }, []);
 

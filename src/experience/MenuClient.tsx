@@ -108,7 +108,7 @@ export default function MenuClient({db,children,venue,initialHeading}:{db:Catalo
         // 样式就绪后再让交互层接替服务端画面，避免顾客先看到无样式的控件。
         const css=document.createElement('link');
         const ready=new Promise<void>((ok,fail)=>{css.onload=()=>ok();css.onerror=()=>fail(new Error('Menu stylesheet unavailable'))});
-        css.rel='stylesheet';css.href='/nb/menu.css?pick=20261216';root.append(css);
+        css.rel='stylesheet';css.href='/nb/menu.css?motion=20261217c';root.append(css);
         function prepare(path:string,intent:boolean) {
             if(disposed || !canWarm(intent))return;
             if(path==='/points-mall'||path==='/search'){warmRewards();return;}
@@ -143,28 +143,28 @@ export default function MenuClient({db,children,venue,initialHeading}:{db:Catalo
                     throw new Error('This item has changed. Close it and check the new options before adding.');
                 }
                 const item=toCartItem(p,draft);
-                const message=String(note||'').trim().slice(0,300);
+                const message=String(note||'').trim();
+                if(message.length>300)throw new Error('Shorten this item note to 300 characters.');
                 if(latest.current.session.status==='loading') throw new Error('Checking your account. Please try again.');
                 // 未登录时仅在当前浏览器标签页保存限时草稿和订单备注。登录回来仍需顾客确认加购。
                 if(!bridge.signedIn()) {
                     try {
-                        sessionStorage.setItem('nb.pick',JSON.stringify({...draft,expires:Date.now()+900000,shape:JSON.stringify([p.options,p.extras,p.redeem,p.price])}));
-                        sessionStorage.setItem('nb.orderNote',message);
-                    } catch { /* Login remains available with storage disabled. */ }
+                        sessionStorage.setItem('nb.pick',JSON.stringify({...draft,itemNote:message,expires:Date.now()+900000,shape:JSON.stringify([p.options,p.extras,p.redeem,p.price])}));
+                    } catch { /* 无法暂存时仍允许登录，返回后需重新核对口味和本菜备注。 */ }
                     const redirect='/product/'+p.slug+'?resume=1';
                     window.location.assign('/auth/login?redirect='+encodeURIComponent(redirect));
                     return false;
                 }
                 // 购物车确认写入后才清草稿。积分兑换另通知余额组件立即刷新。
-                const added=await latest.current.cart.addItem(item);
+                const added=await latest.current.cart.addItem(item,message);
                 if(!added) throw new Error('Unable to confirm this item. Please check your cart before retrying.');
                 if(item.purchase_via==='point') refreshPoints();
-                try{sessionStorage.removeItem('nb.pick');sessionStorage.setItem('nb.orderNote',message)}catch{}
+                try{sessionStorage.removeItem('nb.pick')}catch{}
                 return true;
             }
         };
         // 菜单脚本是独立的静态文件。修改交互逻辑时要核对部署后的资源版本和缓存。
-        const moduleURL='/nb/menu.mjs?address=20261216c';
+        const moduleURL='/nb/menu.mjs?motion=20261217c';
         Promise.all([import(/* webpackIgnore: true */ moduleURL) as Promise<MenuModule>,ready]).then(([module])=>{
             if(disposed)return;
             engine=module;

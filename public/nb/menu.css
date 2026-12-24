@@ -107,7 +107,8 @@
 /* 图标和文字分层。只裁掉原图自带的浅色字，下面的过敏原名由网页清晰显示。 */
 /* The top square contains only the icon. The caption is legible, selectable text. */
 :where(.nb-design) .allergen-mark img{width:34px;height:35px;object-fit:cover;object-position:center top}
-:where(.nb-design) .dish-marks .return-mark{width:48px;filter:brightness(.2)}
+/* Re-turn 是瓶罐回收标志。保留透明原图的白色图文，在浅色菜单上用深绿底衬托。 */
+:where(.nb-design) .dish-marks .return-mark{width:54px;height:54px;object-fit:contain;padding:5px 7px;border-radius:10px;background:#0b493d}
 :where(.nb-design) .dish-marks .dish-chart{width:auto;height:auto;max-height:180px;border-radius:4px;background:#30251e}
 :where(.nb-design) .badges a{margin-left:auto;min-height:36px}
 @media(max-width:480px){
@@ -1010,7 +1011,7 @@
 :where(.nb-design) .pm-row .dish-marks{width:auto;justify-content:flex-start;gap:6px 10px}
 :where(.nb-design) .pm-row .allergen-mark{font-size:12px;min-width:0;gap:3px;letter-spacing:-.02em}
 :where(.nb-design) .pm-row .allergen-mark img{width:22px;height:23px}
-:where(.nb-design) .pm-row .return-mark{width:30px}
+:where(.nb-design) .pm-row .return-mark{width:40px;height:40px;padding:4px 5px;border-radius:8px}
 :where(.nb-design) .pm-row .dish-chart{width:99px}
 :where(.nb-design) .pm-add{justify-content:space-between;gap:5px;min-height:38px}
 :where(.nb-design) .pm-add .price{font-size:16px;line-height:1.2;letter-spacing:-.01em;color:#a21c15}
@@ -1246,7 +1247,26 @@
 :where(.nb-design) .nb-jumps{display:flex;align-items:center;gap:2px;flex:none;padding:6px 6px 6px 13px;height:60px;background:#1a110e;
   color:#fff8e9;overflow-x:auto;scrollbar-width:none;position:relative;overscroll-behavior-x:contain;scroll-padding:8px}
 :where(.nb-design) .nb-jumps::-webkit-scrollbar{display:none}
-:where(.nb-design) .nb-build .product-main:has(.nb-jumps:not([hidden])):before{content:'';position:absolute;top:0;right:0;width:64px;height:60px;background:#1a110e}
+/* 介绍随选项列表滚动。黑色外层负责吸顶和关闭键留位，内层保留横向滑动。 */
+/* 留白跟随吸顶栏，首次打开和快捷跳转后都与高亮选项组隔开。 */
+:where(.nb-design) .nb-build .product-main{--choice-gap:12px}
+:where(.nb-design) .nb-rail{position:sticky;top:0;z-index:5;background:#1a110e;margin-inline:calc(0px - var(--air));border-bottom:var(--choice-gap) solid var(--paper)}
+:where(.nb-design) .nb-choices.nb-long-list::after{content:'';display:block;height:var(--nb-tail,0px)}
+:where(.nb-design) .nb-intro{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-block:16px 14px;overflow-wrap:anywhere}
+:where(.nb-design) .nb-intro p,:where(.nb-design) .nb-intro .badges{margin:0}
+:where(.nb-design) .nb-intro .badges{gap:6px 14px}
+:where(.nb-design) .nb-compact .nb-intro{padding-block:0 12px}
+@media(min-width:801px),(max-height:500px) and (min-width:500px){
+ :where(.nb-design) .nb-build:not(.nb-compact) .nb-intro{padding-inline-end:calc(62px - var(--air))}
+}
+@media(max-width:800px),(max-height:500px){
+ :where(.nb-design) .nb-build .product-main{--choice-gap:10px}
+ :where(.nb-design) .nb-intro{gap:8px;padding-block:12px}
+ :where(.nb-design) .nb-intro p{font-size:14px;line-height:1.42}
+ :where(.nb-design) .nb-intro .allergen-mark{font-size:12px;gap:4px}
+ :where(.nb-design) .nb-intro .allergen-mark img{width:28px;height:29px}
+ :where(.nb-design) .nb-intro .badges a{font-size:13px;min-height:34px}
+}
 :where(.nb-design) .nb-jumps{margin-right:62px}
 :where(.nb-design) .nb-jump{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 13px;border-radius:22px;flex:none;white-space:nowrap;font:800 15px/1 var(--body);letter-spacing:-.02em}
 :where(.nb-design) .nb-paired .nb-jump{flex:1 0 auto}
@@ -1284,10 +1304,9 @@
 :where(.nb-design) .nb-note>span{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:850}
 :where(.nb-design) .nb-note small{font-size:12px;line-height:1.25;color:#72563e;margin-left:auto}
 :where(.nb-design) .nb-note textarea{display:block;font:500 16px/1.35 var(--body);padding:11px 13px;width:100%;background:#fffefa;border:1px solid #cbbb9d;border-radius:12px;resize:vertical;margin-top:8px;min-height:72px}
-:where(.nb-design) .nb-bottom .badges{margin:14px 0 0}
 :where(.nb-design) .nb-build .badges .dish-chart{width:min(100%,207px);max-height:none;object-fit:contain;background:white}
 :where(.nb-design) .nb-build .badges .dish-marks:has(.dish-chart){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px;max-width:100%}
-:where(.nb-design) .nb-build .product-bar{position:relative;flex:none;bottom:auto;margin:0;gap:16px;box-shadow:0 -4px 14px #45200609;padding:14px var(--air) 17px;border-top:1px solid #deceb9;background:#fff8e9}
+:where(.nb-design) .nb-build .product-bar{position:relative;flex:none;bottom:auto;margin:var(--choice-gap) 0 0;gap:16px;box-shadow:0 -4px 14px #45200609;padding:14px var(--air) 17px;border-top:1px solid #deceb9;background:#fff8e9}
 :where(.nb-design) .nb-build .stepper{background:#fffefa;border:1.5px solid #35210f}
 :where(.nb-design) .nb-build .stepper button{width:46px;height:49px}
 :where(.nb-design) .nb-build .stepper b{font-size:17px}
@@ -1346,7 +1365,6 @@
  :where(.nb-design) .nb-photo{right:11px;bottom:6px;min-height:31px;padding:0 9px;font-size:11px}
  :where(.nb-design) .nb-photo:after{content:'';position:absolute;inset:-9px}
  :where(.nb-design) .panel.product-panel.nb-build>.xbtn{top:9px;right:9px;width:33px;height:33px}
- :where(.nb-design) .nb-build .product-main:has(.nb-jumps:not([hidden])):before{display:none}
  :where(.nb-design) .nb-jumps{margin-right:0;padding:4px 7px;height:48px;gap:1px}
  :where(.nb-design) .nb-jump{font-size:13px;height:36px;padding:0 10px;gap:5px}
  :where(.nb-design) .nb-paired .nb-jump{padding:0 5px}
@@ -1397,7 +1415,7 @@
  :where(.nb-design) .nb-build .nb-jumps{height:45px;padding:4px 6px;margin-right:44px}
  :where(.nb-design) .nb-build .nb-jump{font-size:12px;padding:0 8px;height:34px}
  :where(.nb-design) .nb-jump svg{display:none}
- :where(.nb-design) .nb-build .product-main:has(.nb-jumps:not([hidden])):before{display:block;height:45px}
+ :where(.nb-design) .nb-build .nb-intro{padding-inline-end:calc(46px - var(--air))}
  :where(.nb-design) .panel.product-panel.nb-build>.xbtn{top:6px;right:7px;width:32px;height:32px}
  :where(.nb-design) .nb-build .product-main legend{min-height:43px;padding:4px 0}
  :where(.nb-design) .nb-build .nb-h{font-size:19px}
@@ -1418,10 +1436,9 @@
 
 :where(.nb-design) .nb-fixed{display:inline-block;vertical-align:middle;border:1px solid currentColor;border-radius:20px;padding:4px 10px;font:800 13px/1 var(--body);letter-spacing:.02em;white-space:nowrap;transform:skewX(5deg)}
 :where(.nb-design) .nb-compact .nb-bottom{padding:0 0 12px;border-top:0;gap:12px}
-:where(.nb-design) .nb-compact .nb-bottom .badges,:where(.nb-design) .nb-compact .nb-bottom p{margin:0}
-:where(.nb-design) .nb-compact .nb-bottom .badges{padding:0;gap:7px 12px}
-:where(.nb-design) .nb-compact .nb-bottom .badges a{font-size:13px;margin-left:auto}
-:where(.nb-design) .nb-compact .nb-bottom .dish-marks{gap:9px 13px}
+:where(.nb-design) .nb-compact .nb-intro .badges{padding:0;gap:7px 12px}
+:where(.nb-design) .nb-compact .nb-intro .badges a{font-size:13px;margin-left:auto}
+:where(.nb-design) .nb-compact .nb-intro .dish-marks{gap:9px 13px}
 :where(.nb-design) .nb-compact .allergen-mark{font-size:12px;min-width:30px;gap:4px}
 :where(.nb-design) .nb-compact .allergen-mark img{width:29px;height:30px}
 :where(.nb-design) .nb-compact .nb-note-fold{order:2;border-top:1px dashed #d4bea3}
@@ -1437,9 +1454,9 @@
 :where(.nb-design) .nb-compact .nb-poster .gallery-pic{position:absolute;inset:5%;width:90%;height:90%}
 :where(.nb-design) .nb-compact .nb-poster .gallery-pic:not(.cutout){inset:7%;width:86%;height:86%}
 :where(.nb-design) .nb-compact .nb-jumps[hidden]{display:none}
-:where(.nb-design) .nb-compact .product-main .nb-choices .nb-section:first-child legend{padding-top:2px;min-height:42px}
+:where(.nb-design) .nb-compact .product-main .nb-choices .nb-section:first-of-type legend{padding-top:2px;min-height:42px}
 :where(.nb-design) .nb-compact .nb-misc{margin:0 0 0 auto;gap:6px}
-:where(.nb-design) .nb-compact .nb-bottom p{font-size:14px;line-height:1.42}
+:where(.nb-design) .nb-compact .nb-intro p{font-size:14px;line-height:1.42}
 :where(.nb-design) .nb-compact .nb-section+.nb-section{border-top:1px solid #ebdcc7;padding-top:3px}
 :where(.nb-design) .nb-compact .nb-h{font-size:21px}
 :where(.nb-design) .nb-compact .nb-h:before{display:none}
@@ -1466,8 +1483,8 @@
  :where(.nb-design) .nb-compact .product-main{grid-column:2;grid-row:2;max-height:100%}
  :where(.nb-design) .nb-compact .nb-choices{padding-top:0}
  :where(.nb-design) .nb-compact .nb-choices .nb-bottom{padding-bottom:10px}
- :where(.nb-design) .nb-compact .nb-choices .nb-section:first-child legend{padding-bottom:8px}
- :where(.nb-design) .nb-compact .nb-bottom .badges{gap:6px 12px}
+ :where(.nb-design) .nb-compact .nb-choices .nb-section:first-of-type legend{padding-bottom:8px}
+ :where(.nb-design) .nb-compact .nb-intro .badges{gap:6px 12px}
  :where(.nb-design) .nb-compact .product-bar{padding-block:12px 16px}
 }
 @media(max-width:800px) and (min-height:501px),(max-width:499px){
@@ -1482,8 +1499,8 @@
  :where(.nb-design) .nb-build.nb-simple .nb-choices{padding-top:16px}
  :where(.nb-design) .nb-compact .nb-bottom{gap:10px;padding-bottom:7px}
  :where(.nb-design) .nb-build.nb-compact .product-main fieldset{padding-bottom:14px}
- :where(.nb-design) .nb-compact .nb-bottom .allergen-mark img{width:26px;height:27px}
- :where(.nb-design) .nb-compact .nb-bottom .allergen-mark{font-size:11.5px}
+ :where(.nb-design) .nb-compact .nb-intro .allergen-mark img{width:26px;height:27px}
+ :where(.nb-design) .nb-compact .nb-intro .allergen-mark{font-size:11.5px}
  :where(.nb-design) .nb-compact .nb-choices .badges .dish-marks{gap:6px 10px}
  :where(.nb-design) .nb-compact .nb-choices .badges .dish-marks:has(li:nth-child(4)){width:auto;justify-content:flex-start}
  :where(.nb-design) .nb-compact .nb-choices .badges a{min-height:33px}
@@ -1528,7 +1545,6 @@
  :where(.nb-design) .nb-compact .nb-choices .badges .dish-marks{gap:6px}
 }
 @media(max-height:500px) and (min-width:500px){
- :where(.nb-design) .nb-build .product-main:has(.nb-jumps:not([hidden])):before{height:100%;width:46px;background:#1a110e}
  :where(.nb-design) .nb-build .nb-choices{background:var(--paper)}
  :where(.nb-design) .nb-build:not(.nb-compact) .nb-jump{min-height:41px;padding:2px 6px}
  :where(.nb-design) .nb-build.nb-paired .nb-jump{padding-inline:1px}
@@ -1851,4 +1867,26 @@
 :where(.nb-design) .nb-build .nb-active .nb-h,
 :where(.nb-design) .nb-build .nb-active .nb-note>span {
   padding-inline-start:8px
+}
+
+
+/* 流畅点餐。保留原菜品图、底色和价格，停止连续绘制；横向分类改用手指原生滑动。 */
+.nb-design.nb-still .nb-body *,
+.nb-design.nb-still .nb-body *::before,
+.nb-design.nb-still .nb-body *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.nb-design.nb-still .nb-body :is(.board-light,#orbit,#particles){display:none}
+.nb-design.nb-still .nb-body :is(.turntable,.pm-pane,.picks-track,.ticker>div){will-change:auto}
+.nb-design.nb-still .nb-body .ticker{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x pan-y pinch-zoom}
+.nb-design.nb-still .nb-body .ticker::-webkit-scrollbar{display:none}
+.nb-design.nb-still .nb-body #layer{backdrop-filter:none;-webkit-backdrop-filter:none;background:#1f100dcc}
+.nb-design.nb-still .nb-body :is(.pm-tabs,.pm-row,.dish-card,.panel button){touch-action:manipulation}
+.nb-design.nb-still .nb-body .pm-row{touch-action:pan-y pinch-zoom}
+
+/* 手势期间仅暂停装饰，弹窗、菜单、选项和购物车按钮保留原交互。 */
+.nb-design .nb-body:is(.nb-busy,.locked) :is(.ticker>div,.pepper-sweep,.ld-ticket *,.dock-treasure *,.cutout img,.nb-glow i,.ld-rays,.ld-chest,.ld-chest *) {
+  animation-play-state:paused!important;
 }
