@@ -38,12 +38,14 @@ function publicRead<T>(path: Listing | '/webconfig' | '/categories?taxonomy=prod
     };
 }
 
-// Project before retaining. Only these six website fields belong in the UI.
-// 店铺配置最多复用三十秒，只返回页面需要的公开字段。
+// Project before retaining. Only these website fields belong in the UI.
+// 店铺配置最多复用三十秒，只返回页面需要的公开字段。弹窗图片和起止时间给 StoreNotice 用。
 export const storeInfo = publicRead('/webconfig',30000,data=>{
     if(!data?.sitename)return null;
-    const {sitename,keywords,description,logo,home_page_logo,home_page_banner_src}=data;
-    return {sitename,keywords,description,logo,home_page_logo,home_page_banner_src};
+    const {sitename,keywords,description,logo,home_page_logo,home_page_banner_src,
+        float_image,float_display_time_start,float_display_time_end}=data;
+    return {sitename,keywords,description,logo,home_page_logo,home_page_banner_src,
+        float_image,float_display_time_start,float_display_time_end};
 });
 
 function categories(list: Category[]): Category[] {

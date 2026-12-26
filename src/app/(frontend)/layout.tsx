@@ -11,6 +11,7 @@ import {LotteryProvider} from "@/contexts/LotteryContext";
 import {Metadata} from "next";
 import {SessionProvider} from "next-auth/react";
 import CookieClient from "@/components/frontend/CookieClient";
+import StoreNotice from "@/components/frontend/StoreNotice";
 import Script from "next/script";
 import './globals.css';
 import '@/experience/brand.css';
@@ -73,6 +74,7 @@ export default async function FrontendLayout({
                             <NbFrame>{children}</NbFrame>
                             <Footer/>
                             <CookieClient/>
+                            <StoreNotice image={webconfig?.float_image} start={webconfig?.float_display_time_start} end={webconfig?.float_display_time_end}/>
                             <Toaster richColors position="top-center"/>
                         </LotteryProvider>
                     </CartProvider>

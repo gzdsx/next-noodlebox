@@ -3,6 +3,7 @@ type RequestBody = {action: 'local' | 'verify'; address: string; code: string} |
 
 export type CheckResult = {
     hit?: boolean;
+    pending?: boolean;
     proof?: string;
     town?: string;
     addedUnit?: string;

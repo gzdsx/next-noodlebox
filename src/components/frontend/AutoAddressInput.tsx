@@ -10,16 +10,18 @@ import {CheckCircle2, MapPin, Search} from 'lucide-react';
 import type {ShippingZone} from '@/types';
 import {assessAddress, fromLookup, previousDelivery, savedAddress, reconcileUnit, validCode, needsAddressReview, suggestionMatchesCode, formatCode, type DeliveryDraft} from './deliveryAddress';
 
-type Suggestion = {address: string; eircode?: string; link?: string; savedRecord?: Record<string, unknown>};
+type Suggestion = {address: string; eircode?: string; link?: string; savedRecord?: Record<string, unknown>; more?: () => void};
 export type AddressStep = 'idle' | 'checking' | 'review' | 'choose' | 'retry';
+// 仅在本次结账的草稿中标记已启动的自动核验。切换配送区、自取再切回都不重复付费。
+type InputDraft = DeliveryDraft & {autoChecked?: true};
 type Props = {
     restoring: boolean;
     onStep: (step: AddressStep) => void;
     label: string;
-    draft: DeliveryDraft;
+    draft: InputDraft;
     assessment: ReturnType<typeof assessAddress>;
     zones: ShippingZone[];
-    onChange: (selection: DeliveryDraft) => void;
+    onChange: (selection: InputDraft) => void;
 };
 
 const bookLimit = 3;
@@ -31,13 +33,36 @@ function rank(address: string) {
     return prefix ? preferred.indexOf(prefix[0].toUpperCase()) : preferred.length;
 }
 
-// 搜索结果还需取回详情，缺少地址或详情链接的候选不能用于核验。
+// 标题仅作检索输入，始终需要本站核验凭据。
 function suggestions(data: any): Suggestion[] {
     if (!Array.isArray(data?.options)) throw new Error('Address search unavailable');
     return data.options
         .filter((entry: any) => typeof entry?.value === 'string' && typeof entry.link?.href === 'string')
         .map((entry: any) => ({address: entry.value, link: entry.link.href}))
         .sort((a: Suggestion, b: Suggestion) => rank(a.address) - rank(b.address));
+}
+
+// 两个输入框共用相同的本地查询和筛选。仅凭邮编搜索时，始终保留顾客的选择步骤。
+async function searchBook(keywords: string, signal: AbortSignal, street = ''): Promise<Suggestion[]> {
+    const {data} = await apiGet('/addressbooks', {keywords, limit: bookLimit}, {signal, cache: 'no-store'});
+    if (signal.aborted) return [];
+    const hasCode = validCode(keywords);
+    const items: unknown[] = Array.isArray(data?.items) ? data.items : [];
+    const rows: Suggestion[] = [];
+    for (const raw of items) {
+        if (!raw || typeof raw !== 'object') continue;
+        const savedRecord = raw as Record<string, unknown>;
+        const {address, eircode} = previousDelivery(savedRecord);
+        // 店内旧记录没有有效邮编或包含矛盾邮编时，不占用下拉名额，仍可用外部联想搜索。
+        const candidate = savedAddress(address, eircode, savedRecord);
+        if (!candidate.address || !validCode(candidate.eircode) || candidate.savedCodes?.length) continue;
+        if (hasCode && (candidate.eircode !== keywords ||
+            (street && needsAddressReview(street, keywords, candidate)))) continue;
+        if (rows.some(row => row.address === candidate.address && row.eircode === candidate.eircode)) continue;
+        rows.push({address: candidate.address, eircode: candidate.eircode, savedRecord});
+        if (rows.length === bookLimit) break;
+    }
+    return rows;
 }
 
 // 浏览器只直接请求固定的联想接口。任何候选链接都交给本站检查并获取详情。
@@ -57,7 +82,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const [result, setResult] = useState<DeliveryDraft | null>(null);
     const [proposal, setProposal] = useState<DeliveryDraft | null>(null);
     const [querying, setChecking] = useState(false);
-    const [attempted, setAttempted] = useState<DeliveryDraft | null>(null);
+    const [selectedLabel, setSelectedLabel] = useState('');
     const [codeChoices, setCodeChoices] = useState<Suggestion[]>([]);
     const [searchedCode, setSearchedCode] = useState('');
     const [previousCode, setPreviousCode] = useState('');
@@ -77,7 +102,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const options = [...book, ...matches];
     const expanded = open && options.length > 0;
     // 仅核对已保存且有唯一完整邮编的住址。手动修改和多个邮编冲突不触发自动查。
-    const waiting = !!(draft.saved && address && draft.eircode && canCheck && attempted !== draft);
+    const waiting = !!(draft.saved && address && draft.eircode && canCheck && !draft.autoChecked);
     const checking = waiting || querying;
     const step: AddressStep = checking ? 'checking' : proposal ? 'review' : result || codeChoices.length ? 'choose' :
         message && canCheck ? 'retry' : 'idle';
@@ -93,6 +118,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         task.current?.abort();
         setChecking(false);
         setProposal(null);
+        setSelectedLabel('');
         setResult(null);
         setCodeChoices([]);
         setSearchedCode('');
@@ -156,20 +182,23 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     function change(next: string) {
         reset();
         setOpen(true);
-        // An Eircode selected for the old address must not follow a new address.
-        onChange({address: next, eircode: '', clearedCode: !!(draft.clearedCode || code || draft.verified)});
-        const keywords = next.trim();
-        if (keywords.length < 3) return;
+        // 只调整完整邮编的格式，保留输入中的街址和门牌。编辑地址时撤销旧凭据和配送区。
+        const query = validCode(next) ? formatCode(next) : next;
+        onChange({address: query, eircode: '', clearedCode: !!(draft.clearedCode || code || draft.verified)});
+        if (query.trim().length < 3) return;
+        const parsed = assessAddress({address: query, eircode: ''}, zones);
+        if (parsed.conflict) return;
+        const hasCode = validCode(parsed.code);
+        const keywords = hasCode ? formatCode(parsed.code) : query.trim();
         const {signal} = task.current = new AbortController();
-        // 已有完整邮编时只等店内候选，外部核验由顾客明确发起。
-        const hasCode = assessAddress({address: keywords, eircode: ''}, zones).enteredCodes.some(validCode);
-        // 不含完整邮编时先给店内联想一个短暂的响应窗口。无匹配或接口出错时补查联想，
-        // 慢请求也只多等 180ms。继续打字或选中候选会由 reset 取消尚未发出的查询。
+        // 优先返回店内记录。邮编完整时不自动发起外部联想。
         timer.current = window.setTimeout(() => {
             let started = false;
             const suggestExternal = () => {
                 if (hasCode || started || signal.aborted) return;
                 started = true;
+                setCurrent(-1);
+                setMatches([]);
                 void search(keywords, signal).then(rows => {
                     if (signal.aborted) return;
                     setMatches(rows);
@@ -178,34 +207,22 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     if (!signal.aborted) setSuggestionNotice('Address suggestions are unavailable. Enter your Eircode below or choose Collection.');
                 });
             };
-            if (!hasCode) timer.current = window.setTimeout(suggestExternal, 180);
-            // 只限制店内候选，给外部地址留位置。旧接口若忽略 limit，前端仍最多显示三条。
-            apiGet('/addressbooks', {keywords, limit: bookLimit}, {signal, cache: 'no-store'}).then(({data}) => {
+            if (!hasCode) timer.current = window.setTimeout(suggestExternal, 650);
+            searchBook(keywords, signal, parsed.address).then(rows => {
                 if (signal.aborted) return;
-                const items: unknown[] = Array.isArray(data?.items) ? data.items : [];
-                const rows: Suggestion[] = [];
-                for (const raw of items) {
-                    if (!raw || typeof raw !== 'object') continue;
-                    const savedRecord = raw as Record<string, unknown>;
-                    const {address, eircode} = previousDelivery(savedRecord);
-                    // 店内旧记录没有有效邮编或包含矛盾邮编时，不占用下拉名额，仍可用外部联想搜索。
-                    const candidate = savedAddress(address, eircode, savedRecord);
-                    if (!candidate.address || !validCode(candidate.eircode) || candidate.savedCodes?.length) continue;
-                    if (rows.some(row => row.address === candidate.address && row.eircode === candidate.eircode)) continue;
-                    rows.push({address: candidate.address, eircode: candidate.eircode, savedRecord});
-                    if (rows.length === bookLimit) break;
-                }
                 if (!rows.length) return suggestExternal();
+                window.clearTimeout(timer.current);
                 setCurrent(-1);
                 setBook(rows);
+                if (!hasCode && !started) setMatches([{address:'Search more addresses', more:suggestExternal}]);
             }).catch(suggestExternal);
         }, 170);
     }
 
-    // 回填或点选店内记录时只向本站请求已有核验。未命中、超时或报错均等顾客手动操作。
+    // 已核实的直接复用，待定的由本站明确返回 pending 后才自动查详情。
     const verifySaved = useEffectEvent(() => {
         if (!waiting || restoring) return;
-        setAttempted(draft);
+        onChange({...draft, autoChecked: true});
         void resolve(undefined, code, true);
     });
     useEffect(() => {
@@ -214,7 +231,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         return () => window.clearTimeout(id);
     }, [draft, waiting, restoring]);
 
-    async function resolve(item?: Suggestion, expectedCode = '', auto = false) {
+    async function resolve(item?: Suggestion, expectedCode = '', auto = false, skipBook = false) {
+        if (item?.more) { item.more(); return; }
         const typedSearch = !auto && !item && !!expectedCode;
         reset();
         setOpen(false);
@@ -228,39 +246,67 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         setSearchedCode(expectedCode);
         const {signal} = task.current = new AbortController();
         // 详情查询超时后允许顾客自己重试或改自取，不能默认放行配送。
-        const timeout = window.setTimeout(() => {
+        let pending = false;
+        const timedOut = () => {
             if (signal.aborted) return;
             task.current?.abort();
             setChecking(false);
-            if (!auto) setMessage('Address search timed out. Please retry or choose Collection.');
-        }, auto ? 5000 : 20000);
+            if (!auto || pending) setMessage('Address search timed out. Please retry or choose Collection.');
+        };
+        let timeout = window.setTimeout(timedOut, auto ? 5000 : 20000);
         setChecking(true);
         try {
-            if (!item) {
-                const check = await deliveryRequest({action: auto ? 'local' : 'verify', address, code: expectedCode}, signal);
+            if (typedSearch && !address && !conflict && !skipBook) {
+                const bookSignal = typeof AbortSignal.any === 'function'
+                    ? AbortSignal.any([signal, AbortSignal.timeout(3500)]) : signal;
+                const rows = await searchBook(expectedCode, bookSignal).catch(() => []);
+                if (signal.aborted) return;
+                if (rows.length) {
+                    setCodeChoices([...rows, {
+                        address: 'Search more addresses',
+                        more: () => void resolve(undefined, expectedCode, false, true)
+                    }]);
+                    return;
+                }
+            }
+            // 点外部联想时仅用该候选自身的街址和邮编查询本站，避免旧门牌或邮编串入新地址。
+            // 已按指定邮编核验过后再选楼栋、单元时，直接跟随签名链接。
+            const selected = item && !expectedCode ? savedAddress(item.address, '') : undefined;
+            if (selected?.savedCodes?.length) throw new Error('Different Eircode');
+            const direct = selected && validCode(selected.eircode) && assessAddress(selected, zones).hasStreet ? selected : undefined;
+            if (!item || direct) {
+                const line = direct?.address ?? address;
+                const pairCode = direct?.eircode ?? expectedCode;
+                const check = await deliveryRequest({action: auto ? 'local' : 'verify', address: line, code: pairCode}, signal);
                 if (signal.aborted) return;
                 if (check.hit === true) {
                     // 本站只证实当前输入，不用第三方数据覆盖街道、单元或手选的配送区。
-                    if (!address || !check.proof?.trim()) throw new Error('Incomplete verification');
+                    if (!line || !check.proof?.trim()) throw new Error('Incomplete verification');
                     const unit = check.addedUnit;
-                    if (unit && !address.startsWith(unit + ', ')) throw new Error('Inconsistent address result');
-                    const street = unit ? address.slice(unit.length + 2) : address;
+                    if (unit && !line.startsWith(unit + ', ')) throw new Error('Inconsistent address result');
+                    const street = unit ? line.slice(unit.length + 2) : line;
                     const next: DeliveryDraft = {
-                        address, eircode: expectedCode, verified: {address: street, eircode: expectedCode},
-                        town: check.town, addedUnit: unit, proof: check.proof, zoneChoice: draft.zoneChoice
+                        address: line, eircode: pairCode, verified: {address: street, eircode: pairCode},
+                        town: check.town, addedUnit: unit, proof: check.proof, zoneChoice: direct ? undefined : draft.zoneChoice
                     };
                     const checked = assessAddress(next, zones);
                     if (!checked.matches || !street) throw new Error('Inconsistent address result');
                     // 区域不一致时禁止自动通过。手动核验后仍需选择地址并确认新费用。
                     if (auto && zone && zone.id !== checked.zone?.id) return;
-                    if (conflict) setProposal(next);
+                    if (conflict || (direct && needsAddressReview(address, code, next))) setProposal(next);
                     else if (typedSearch) setResult(next);
                     else onChange(next);
                     return;
                 }
-                // 自动核对在此结束。只有手动核验并且服务器明确报告未命中才可继续。
-                if (auto) return;
                 if (check.hit !== false) throw new Error('Incomplete verification');
+                if (auto) {
+                    if (check.pending !== true) return;
+                    pending = true;
+                    window.clearTimeout(timeout);
+                    timeout = window.setTimeout(timedOut, 20000);
+                }
+            }
+            if (!item) {
                 const rows = await search(expectedCode, signal);
                 if (signal.aborted) return;
                 if (!rows.length) throw new Error('No matches');
@@ -272,16 +318,21 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 item = rows[0];
             }
             if (!item.link) throw new Error('Missing link');
+            const lookupCode = selected?.eircode || expectedCode;
+            // 初选的完整邮编也约束后续楼栋/单元选择。明显冲突的候选不请求付费详情。
+            if (lookupCode && !suggestionMatchesCode(item.address, lookupCode)) throw new Error('Different Eircode');
             const {result, proof} = await deliveryRequest({
-                action: 'lookup', link: item.link, address, code: expectedCode
+                action: 'lookup', link: item.link, address, code: lookupCode
             }, signal);
             if (signal.aborted) return;
             // 部分建议会先细分到楼栋或单元。遇到下一级选项时继续选择，直到返回完整详情。
             if (result.type !== 'lookup') {
                 const rows = suggestions(result);
                 if (!rows.length) throw new Error('Empty address');
-                if (expectedCode) setCodeChoices(rows);
-                else {
+                if (lookupCode) {
+                    setSearchedCode(lookupCode);
+                    setCodeChoices(rows);
+                } else {
                     setMatches(rows);
                     input.current?.focus();
                     setOpen(true);
@@ -297,12 +348,17 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             if (!suggestionMatchesCode(item.address, found.eircode)) throw new Error('Different Eircode');
             if (!proof?.trim()) throw new Error('Incomplete verification');
             const next = {...reconcileUnit(address, found), proof};
+            if (direct && needsAddressReview(direct.address, direct.eircode, found)) {
+                setSelectedLabel(direct.address);
+                setProposal(next);
+                return;
+            }
             if (expectedCode) {
                 if (next.eircode !== expectedCode) throw new Error('Different Eircode');
                 // A code can point to an entirely different house. Ask before
                 // replacing even a single differing street or apartment number.
                 // 即使邮编相同，门牌或公寓号有变化也要先展示对照，等待顾客接受。
-                if (conflict || !address || needsAddressReview(address, expectedCode, next)) {
+                if (conflict || !address || needsAddressReview(address, code || expectedCode, next)) {
                     setProposal(next);
                     return;
                 }
@@ -316,10 +372,14 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             const destination = expectedCode ? {...next, zoneChoice: draft.zoneChoice} : next;
             // 手工输入、粘贴或浏览器填入的值都只是搜索条件。即使只有一个匹配，也由顾客选择网站的结果。
             // 已明确选择的下拉候选无需二次选择。
+            if (auto && zone && zone.id !== assessAddress(destination, zones).zone?.id) {
+                setProposal(next);
+                return;
+            }
             if (typedSearch) setResult(destination);
             else onChange(destination);
         } catch (reason) {
-            if (signal.aborted || auto) return;
+            if (signal.aborted || (auto && !pending)) return;
             const kind = reason instanceof Error ? reason.message : '';
             const lead = 'We couldn’t verify this Eircode. ';
             if (kind === 'Outside Ireland') setMessage('Select an address in Ireland within our delivery area.');
@@ -456,7 +516,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                         onChange={event => {
                             reset();
                             setOpen(false);
-                            const value = event.target.value;
+                            const raw = event.target.value;
+                            const value = validCode(raw) ? formatCode(raw) : raw;
                             // 大小写、空格等显示差异不改变目的地。邮编实质变化后原凭据撤销，改回也必须重新核验。
                             if (draft.verified && formatCode(value) === draft.verified.eircode) {
                                 onChange({...draft, eircode: value});
@@ -502,7 +563,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 </button>
             </div>}
             {codeChoices.length > 0 && <div className="nb-address-review">
-                <strong>More than one result for {searchedCode}. Choose your house or flat to continue.</strong>
+                <strong>Choose your house or flat for {searchedCode}.</strong>
                 {codeChoices.map((choice, i) => <button key={i} type="button" className="nb-check-action"
                     onClick={() => void resolve(choice, searchedCode)}>{choice.address}</button>)}
             </div>}
@@ -511,6 +572,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 {(address || enteredCodes.length > 0) && <><strong>{draft.saved ? 'Saved address' : 'Address entered'}</strong>
                     <p className="nb-previous-line">{address}</p>
                     {enteredCodes.some(value => value !== proposal.eircode) && <p>{enteredCodes.join(' / ')}</p>}</>}
+                {selectedLabel && selectedLabel !== address && <><strong>Selected suggestion</strong><p>{selectedLabel}</p></>}
                 <strong><MapPin size={17} aria-hidden/>{proposal.eircode} matches this address</strong>
                 <p>{proposal.address}</p>
                 <p className="nb-route-hint">Your driver follows the Eircode. Use this address only if it’s correct.</p>
