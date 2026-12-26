@@ -6,7 +6,7 @@
     "dev": "next dev -p 5001",
     "dev-https": "next dev -p 5001 --experimental-https",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 3126",
     "standalone": "PORT=3126 node .next/standalone/server.js",
     "lint": "next lint"
   },

@@ -5,7 +5,7 @@ import type {NextConfig} from 'next';
 const nextConfig: NextConfig = {
     reactStrictMode: false,
     // Local optimized previews use next start. Keep the existing deployment format.
-    output: process.env.NEXT_PUBLIC_NB_LOCAL==='1' ? undefined : 'standalone',
+    // output: process.env.NEXT_PUBLIC_NB_LOCAL==='1' ? undefined : 'standalone',
     devIndicators: false,
     htmlLimitedBots: /.*/,
     turbopack: {root: process.cwd()},
