@@ -3,10 +3,33 @@ import {NextRequest, NextResponse} from 'next/server';
 import {headers as getHeaders} from "next/headers";
 import {auth} from "@/auth";
 import {acceptDeliveryOrder} from '@/lib/deliveryServer';
+import {assessAddress} from '@/components/frontend/deliveryAddress';
 
 // 定义真实的后端基础地址
 // 转发目标取自部署环境，未配置时沿用正式站接口。
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'https://www.noodlebox.ie/api';
+
+// Load the current shop tariffs using this signed-in session. The browser
+// supplies a requested ID, never the source of the fee schedule.
+async function validDeliveryZone(headers: Headers, destination: {address: string; eircode: string}, requested: unknown, town: string, trustedLocal: boolean) {
+    if ((typeof requested !== 'string' && typeof requested !== 'number') ||
+        !/^[1-9]\d*$/.test(String(requested))) return false;
+    const h = new Headers(headers);
+    h.delete('content-type');
+    h.set('Accept', 'application/json');
+    const res = await fetch(BACKEND_URL + '/checkout/options', {
+        headers:h, method:'GET', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return false;
+    const payload = await res.json();
+    if (!payload || payload.success === false ||
+        (payload.status != null && !['ok','success','200','201'].includes(String(payload.status).toLowerCase())) ||
+        (payload.code != null && ![0,200,201].includes(Number(payload.code)))) return false;
+    const {address,eircode} = destination;
+    const result = assessAddress({address,eircode,town,verified:{address,eircode},zoneChoice:String(requested)},
+        payload.data?.shipping_zones,trustedLocal);
+    return result.ready && result.address === address && result.code === eircode && String(result.zone?.id) === String(requested);
+}
 
 async function handleProxy(request: NextRequest, {params}: { params: { path?: string[] } }) {
     // 1. 拼接目标 URL
@@ -49,13 +72,29 @@ async function handleProxy(request: NextRequest, {params}: { params: { path?: st
     // Only the website's delivery checkout carries a receipt. It is not
     // forwarded to Laravel, POS or native clients. Never retry a sent order.
     let confirmed: ReturnType<typeof acceptDeliveryOrder> = null;
-    if (path === 'orders' && request.method === 'POST') {
+    if (/^orders\/*$/.test(path) && request.method === 'POST') {
         const order = await request.clone().json().catch(() => null);
-        if (order?.shipping_method === 'flat_rate') {
+        if (!/^application\/json(?:\s*;|$)/i.test(contentType ?? '') ||
+            !['flat_rate','local_pickup'].includes(order?.shipping_method)) {
+            return NextResponse.json({status:'delivery_check',
+                message:'Please confirm your checkout details. No order was sent.'}, {status:422});
+        }
+        if (order.shipping_method === 'flat_rate') {
+            let town = '', trustedLocal = false;
             confirmed = acceptDeliveryOrder(String(session?.user?.id ?? ''), order,
-                request.headers.get('x-nb-delivery') ?? '');
+                request.headers.get('x-nb-delivery') ?? '', (signedTown,local) => {town = signedTown; trustedLocal = local;});
             if (!token || !confirmed) return NextResponse.json({status:'delivery_check',
                 message:'Please refresh and verify your Eircode. No order was sent.'}, {status:422});
+            // Only the ID may choose between equal-price matches. Reject
+            // alternate fee fields, an obsolete ID, or an unavailable tariff
+            // before sending the single order request to the shop.
+            const priced = [order,order.shipping].some(o => Object.keys(o).some(k =>
+                /^(?:shipping_total|shipping_fee|delivery_fee|shipping_zone|fee)$/.test(k)));
+            if (priced || order.shipping.shipping_zone_id != null ||
+                !await validDeliveryZone(headers,order.shipping,order.shipping_zone_id,town,trustedLocal).catch(() => false)) {
+                return NextResponse.json({status:'delivery_area',
+                    message:'Please refresh checkout and confirm your delivery area and fee. No order was sent.'}, {status:422});
+            }
         }
     }
 

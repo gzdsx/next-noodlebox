@@ -4,7 +4,7 @@ import {readFile,mkdir,writeFile,rename,appendFile} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {formatCode,validCode,fromLookup,reconcileUnit,savedAddress} from '../components/frontend/deliveryAddress';
 import {googleMatch,normalizeAddress} from '../components/frontend/addressIdentity';
-import {sharedKey,sharedVariants} from '../components/frontend/sharedIdentity';
+import {sharedKey,sharedVariants,sameSpellingGroup} from '../components/frontend/sharedIdentity';
 import {reversePoint,reverseMatch} from './deliveryGeocode';
 import {execFile} from 'node:child_process';
 
@@ -34,40 +34,47 @@ function limit(owner:string,external:boolean) {
     if (!prev || now>=prev.until) requests.set(key,{count:1,until:now+60000});
     else if (++prev.count>(external?18:180)) throw new CheckError(429);
 }
-type Meta={town:string;unit:boolean;publish?:boolean};
-type Index={exact:Map<string,boolean>,alternate:Map<string,Set<string>>};
+type Meta={town:string;unit:boolean;publish?:boolean;trustedLocal?:boolean};
+type Index={byCode:Map<string,Set<string>>,exact:Map<string,boolean>};
 let catalog:Promise<Index>|undefined;
 async function loadBook():Promise<Index> {
-    const exact=new Map<string,boolean>(),alternate=new Map<string,Set<string>>();
+    const byCode=new Map<string,Set<string>>();
+    const exact=new Map<string,boolean>();
     const rows=JSON.parse(await readFile(join(root(),'shared-v1.json'),'utf8'));
     if(!Array.isArray(rows)||!rows.length) throw new CheckError(503);
     for (const r of rows) {
         if(typeof r.verified!=='boolean'||typeof r.address!=='string'||typeof r.eircode!=='string') throw new CheckError(503);
-        const variants=sharedVariants(r.address,r.eircode);
-        const key=variants[0];
+        const key=sharedKey(r.address,r.eircode);
+        const code=formatCode(r.eircode);
+        if(validCode(code)){
+            if(!byCode.has(code)) byCode.set(code,new Set());
+            byCode.get(code)!.add(key||'');
+        }
         if(!key) continue; // Unsafe pairs must never produce a receipt.
         exact.set(key,r.verified || !!exact.get(key));
-        for(const v of variants) {
-            if(!alternate.has(v)) alternate.set(v,new Set());
-            alternate.get(v)!.add(key);
-        }
     }
     if(!exact.size) throw new CheckError(503);
-    return {exact,alternate};
+    return {exact,byCode};
 }
 async function shared(address:string,code:string) {
     const keys=sharedVariants(address,code);
     if(!keys.length) return;
-    const {exact,alternate}=await (catalog??=loadBook().catch(()=>{
+    const {exact,byCode}=await (catalog??=loadBook().catch(()=>{
         catalog=undefined; metric('shared_index_error'); throw new CheckError(503);
     }));
-    if(exact.has(keys[0])) return {key:keys[0],verified:exact.get(keys[0])};
-    const matches=new Set<string>();
-    for(const k of keys) alternate.get(k)?.forEach(s=>matches.add(s));
-    if(matches.size===1) {
-        const key=Array.from(matches)[0];
-        return {key,verified:exact.get(key)};
+    // sharedVariants expands only the local county, never town, road or unit.
+    // A verified row outranks a pending alias, while old exact keys stay valid.
+    const matches=keys.filter(k=>exact.has(k));
+    const confirmed=matches.find(k=>exact.get(k));
+    if(confirmed)return {key:confirmed,verified:true,aliases:matches};
+    // Existing exact keys and signed receipts keep their original meaning.
+    // Only fall back when every full address for this code agrees.
+    const options=Array.from(byCode.get(formatCode(code))||[]).sort();
+    if (sameSpellingGroup(keys[0], options)) {
+        const key=options.find(k=>exact.get(k))||options[0];
+        return {key,verified:exact.get(key),aliases:options};
     }
+    if(matches.length)return {key:matches[0],verified:false,aliases:matches};
 }
 function sign(owner:string,address:string,code:string,info:Meta) {
     const data=Buffer.from(JSON.stringify(info)).toString('base64url');
@@ -88,7 +95,8 @@ async function remember(owner:string,address:string,code:string,info:Meta) {
     const tmp=file+'.'+randomUUID();
     const publish=!!info.publish && !seed && !info.unit;
     const signature=digest('saved-r5',key,info.town,String(info.unit),String(publish));
-    await writeFile(tmp,JSON.stringify({...info,publish,signature}),{mode:0o600,flag:'wx'});
+    // trustedLocal describes this checkout only. Preserve the existing R5 file format.
+    await writeFile(tmp,JSON.stringify({town:info.town,unit:info.unit,publish,signature}),{mode:0o600,flag:'wx'});
     await rename(tmp,file);
     metric(seed?'pending_verified':'new_verified');
 }
@@ -104,18 +112,29 @@ async function known(owner:string,address:string,code:string) {
     const seed=await shared(address,code);
     if(seed?.verified) {
         metric('shared_verified_hit');
-        return {hit:true,town:'',proof:sign(owner,address,code,{town:'',unit:false})};
+        const trustedLocal=seed.key===identity;
+        return {hit:true,town:'',trustedLocal,proof:sign(owner,address,code,{town:'',unit:false,trustedLocal})};
     }
-    for (const unit of [false,true]) {
-        const {key,file}=row(owner,address,code,unit,seed?.key||identity);
+    // Older alternate spellings may already have their own signed receipt.
+    // Look up existing signatures under their original spelling. Receipt
+    // verification still uses the original key, then binds the new proof
+    // to the current account and its exact submitted text.
+    const variants=new Set([seed?.key||identity,...sharedVariants(address,code),...(seed?.aliases||[])]);
+    const attempts: [boolean,string][]=Array.from(variants,k=>[false,k]);
+    attempts.push([true,identity]);
+    for (const [unit,recordKey] of attempts) {
+        const {key,file}=row(owner,address,code,unit,recordKey);
         try {
             const item=JSON.parse(await readFile(file,'utf8'));
             if (item.unit!==unit || !clean(item.town,120) ||
                 !equal(item.signature,digest('saved-r5',key,item.town,String(unit),String(item.publish)))) continue;
-            const info={town:item.town,unit,publish:item.publish===true};
+            // Do not widen a spelling fallback, an account's extra unit or a
+            // pre-R5 order receipt into a locality-only exception.
+            const trustedLocal=!unit && recordKey===identity;
+            const info={town:item.town,unit,publish:item.publish===true && recordKey===identity,trustedLocal};
             const addedUnit=unit?address.split(', ')[0]:undefined;
             metric('local_hit');
-            return {hit:true,town:info.town,addedUnit,proof:sign(owner,address,code,info)};
+            return {hit:true,town:info.town,addedUnit,trustedLocal,proof:sign(owner,address,code,info)};
         } catch (e) {
             if ((e as NodeJS.ErrnoException).code!=='ENOENT') metric('index_read_error');
         }
@@ -151,7 +170,7 @@ async function publishOrder(address:string,code:string) {
 }
 
 // Verify the submitted pair on the server. No receipt enters Laravel.
-export function acceptDeliveryOrder(owner:string,body:unknown,proof:string): null|(()=>Promise<void>) {
+export function acceptDeliveryOrder(owner:string,body:unknown,proof:string,verifiedTown?:(town:string,trustedLocal:boolean)=>void): null|(()=>Promise<void>) {
     if (!owner || !clean(proof,1024)) return null;
     const order=body as {shipping_method?:string;shipping?:{address?:unknown;eircode?:unknown}};
     const address=order?.shipping?.address,code=order?.shipping?.eircode;
@@ -160,6 +179,8 @@ export function acceptDeliveryOrder(owner:string,body:unknown,proof:string): nul
     const chunks=proof.split('.');
     if (chunks.length!==2 || !equal(chunks[1],digest('receipt',owner,address,code,chunks[0]))) return null;
     const info:Meta=JSON.parse(Buffer.from(chunks[0],'base64url').toString('utf8'));
+    if (!clean(info?.town,120)) return null;
+    verifiedTown?.(info.town,info.trustedLocal===true && info.unit===false);
     return async () => {
         try {
             await remember(owner,address,code,info);

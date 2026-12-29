@@ -63,6 +63,26 @@ function postal(value: string) {
     return /^(?:[ACDEFHKNPRTVWXY]\d{2}|D6W)[ACDEFHKNPRTVWXY0-9]{4}$/.test(compact) ? compact : '';
 }
 
+// R9.5 comparison only. Keep the original text, postcode and signed key.
+// Only the terminal administrative suffix is optional, never a road or flat.
+export function withoutCountry(line: string): string {
+    return /\b(?:unit|apartment|flat|suite|room|block|floor|building|house|lodge|cottage|door) (?:ie|irl|ireland|éire|eire)$/.test(line)
+        ? line : line.replace(/ (?:republic of ireland|ireland|éire|eire|irl|ie)$/, '');
+}
+export function countyCore(address: string): string {
+    const line = withoutCountry(normalizeAddress(address.replace(/\bco\.(?=meath\b|louth\b)/ig,'Co ')
+        .replace(/\.(?=[\s,]|$)/g,'')));
+    const core = line.replace(/ (?:county )?(?:meath|louth)$/, '');
+    if (core === line || !/\p{L}{2}/u.test(core) ||
+        /\b(?:unit|apartment|flat|suite|room|block|floor|building|house|lodge|cottage|door|county|co|lh|mh|louth|meath)$/.test(core) ||
+        /\b(?:county|co) \p{L}+$/u.test(core)) return line;
+    return core;
+}
+export const localCountyName = (s?:string) => !s || s==='louth' || s==='meath';
+export function compatibleCounty(a?:string,b?:string) {
+    return a===b || (localCountyName(a) && localCountyName(b));
+}
+
 // 只接受一个完整、无冲突的结构化结果。不得用 formatted_address 的片段猜测缺失字段。
 export function googleMatch(line: string, code: string, payload: unknown): {town: string} | null {
     if (typeof line !== 'string' || typeof code !== 'string' || !record(payload) ||
@@ -102,8 +122,8 @@ export function googleMatch(line: string, code: string, payload: unknown): {town
     if (!house.test(number) || !/\p{L}/u.test(route) || !/\p{L}/u.test(town) ||
         (locality && postTown && normalizeAddress(locality) !== normalizeAddress(postTown))) return null;
 
-    // 仅去掉结尾相同的 Eircode 和国家。输入中任何未能对应的楼名、方向、单元或郡都会使比对失败。
-    const normal = normalizeAddress(line).replace(/ (?:ireland|éire|eire|ie)$/, '');
+    // Keep building, unit, road, district and town. Check the full Eircode independently.
+    const normal = withoutCountry(normalizeAddress(line));
     const entered = normal.replace(/ ([a-z]\d(?:\d|w) ?[a-z0-9]{4})$/, (all, tail: string) =>
         postal(tail) === eircode ? '' : all);
     const unit = get('subpremise'), building = get('premise');
@@ -117,9 +137,11 @@ export function googleMatch(line: string, code: string, payload: unknown): {town
     const counties = new Set([get('administrative_area_level_1'), get('administrative_area_level_2')]
         .map(normalizeAddress).filter(s => /^(?:county |co |louth$|meath$)/.test(s))
         .map(s => s.replace(/^(?:county|co) /, '')));
-    if (counties.size > 1) return null;
+    if (counties.size > 1 && !Array.from(counties).every(localCountyName)) return null;
     const county = Array.from(counties)[0];
+    const compare = localCountyName(county) ? countyCore(entered) : entered;
     if (!destinations.some(dest => entered === dest ||
+        compare === dest ||
         (county && (entered === dest + ' county ' + county || entered === dest + ' ' + county)))) return null;
     return {town: place === 'drogheda' ? 'Drogheda' : town};
 }

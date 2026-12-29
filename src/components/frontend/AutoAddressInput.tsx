@@ -8,7 +8,7 @@ import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {CheckCircle2, MapPin, Search} from 'lucide-react';
 import type {ShippingZone} from '@/types';
-import {assessAddress, fromLookup, previousDelivery, savedAddress, reconcileUnit, validCode, needsAddressReview, suggestionMatchesCode, formatCode, type DeliveryDraft} from './deliveryAddress';
+import {assessAddress, clearlyOutside, fromLookup, previousDelivery, savedAddress, reconcileUnit, validCode, needsAddressReview, suggestionMatchesCode, formatCode, type DeliveryDraft} from './deliveryAddress';
 
 type Suggestion = {address: string; eircode?: string; link?: string; savedRecord?: Record<string, unknown>; more?: () => void};
 export type AddressStep = 'idle' | 'checking' | 'review' | 'choose' | 'retry';
@@ -25,6 +25,7 @@ type Props = {
 };
 
 const bookLimit = 3;
+const outsideNotice = 'This address is outside our delivery area. Enter a different address or choose Collection.';
 
 // 常见邮区仅用于排列建议，配送资格和运费以店铺的配送区列表为准。
 const preferred = ['A91', 'A92', 'C15', 'A82', 'A83', 'A84', 'A85', 'A86'];
@@ -102,12 +103,13 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const options = [...book, ...matches];
     const expanded = open && options.length > 0;
     // 仅核对已保存且有唯一完整邮编的住址。手动修改和多个邮编冲突不触发自动查。
-    const waiting = !!(draft.saved && address && draft.eircode && canCheck && !draft.autoChecked);
+    const outside = clearlyOutside(draft.address, zones);
+    const waiting = !!(!outside && draft.saved && address && draft.eircode && canCheck && !draft.autoChecked);
     const checking = waiting || querying;
     const step: AddressStep = checking ? 'checking' : proposal ? 'review' : result || codeChoices.length ? 'choose' :
-        message && canCheck ? 'retry' : 'idle';
+        message && message !== outsideNotice && canCheck ? 'retry' : 'idle';
     useLayoutEffect(() => { onStep(step); }, [step, onStep]);
-    const needsCheck = canCheck && !proposal && !result && !checking && !codeChoices.length;
+    const needsCheck = !outside && message !== outsideNotice && canCheck && !proposal && !result && !checking && !codeChoices.length;
     // 手工地址与邮编可以分栏填写。若顾客粘贴了含邮编的地址，不要求再抄一遍。
     const inlineCode = !draft.eircode.trim() && validCode(code) && !conflict;
     const codeChanged = !!previousCode && code !== previousCode && !verified;
@@ -189,13 +191,14 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         const parsed = assessAddress({address: query, eircode: ''}, zones);
         if (parsed.conflict) return;
         const hasCode = validCode(parsed.code);
+        const skipExternal = hasCode || clearlyOutside(query, zones);
         const keywords = hasCode ? formatCode(parsed.code) : query.trim();
         const {signal} = task.current = new AbortController();
         // 优先返回店内记录。邮编完整时不自动发起外部联想。
         timer.current = window.setTimeout(() => {
             let started = false;
             const suggestExternal = () => {
-                if (hasCode || started || signal.aborted) return;
+                if (skipExternal || started || signal.aborted) return;
                 started = true;
                 setCurrent(-1);
                 setMatches([]);
@@ -207,14 +210,14 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     if (!signal.aborted) setSuggestionNotice('Address suggestions are unavailable. Enter your Eircode below or choose Collection.');
                 });
             };
-            if (!hasCode) timer.current = window.setTimeout(suggestExternal, 650);
+            if (!skipExternal) timer.current = window.setTimeout(suggestExternal, 650);
             searchBook(keywords, signal, parsed.address).then(rows => {
                 if (signal.aborted) return;
                 if (!rows.length) return suggestExternal();
                 window.clearTimeout(timer.current);
                 setCurrent(-1);
                 setBook(rows);
-                if (!hasCode && !started) setMatches([{address:'Search more addresses', more:suggestExternal}]);
+                if (!skipExternal && !started) setMatches([{address:'Search more addresses', more:suggestExternal}]);
             }).catch(suggestExternal);
         }, 170);
     }
@@ -234,6 +237,19 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     async function resolve(item?: Suggestion, expectedCode = '', auto = false, skipBook = false) {
         if (item?.more) { item.more(); return; }
         const typedSearch = !auto && !item && !!expectedCode;
+        // For an external choice use its own label, never the old destination.
+        // Leave sibling options available if one postcode has several matches.
+        if (item?.link && clearlyOutside(item.address, zones)) {
+            reset();
+            setOpen(false);
+            if (codeChoices.length) {
+                setCodeChoices(codeChoices);
+                setSearchedCode(searchedCode);
+            }
+            setMessage(outsideNotice);
+            if (draft.verified) onChange({address: draft.address, eircode: draft.eircode});
+            return;
+        }
         reset();
         setOpen(false);
         // 选中店内记录后走与结账回填相同的核验路径。不把地址簿里的旧记录直接当成通过。
@@ -242,7 +258,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             return;
         }
         // 开始核验新目的地时立即撤销上次成功状态，防止等待或失败期间继续付款。
-        if (draft.verified) onChange({...draft, verified: undefined, proof: undefined, addedUnit: undefined});
+        if (draft.verified) onChange({...draft, verified: undefined, proof: undefined, trustedLocal: undefined, addedUnit: undefined});
+        if (!item && outside) return;
         setSearchedCode(expectedCode);
         const {signal} = task.current = new AbortController();
         // 详情查询超时后允许顾客自己重试或改自取，不能默认放行配送。
@@ -273,11 +290,12 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             // 已按指定邮编核验过后再选楼栋、单元时，直接跟随签名链接。
             const selected = item && !expectedCode ? savedAddress(item.address, '') : undefined;
             if (selected?.savedCodes?.length) throw new Error('Different Eircode');
-            const direct = selected && validCode(selected.eircode) && assessAddress(selected, zones).hasStreet ? selected : undefined;
+            const candidate = selected && validCode(selected.eircode) ? assessAddress(selected, zones) : undefined;
+            const direct = candidate?.hasStreet || candidate?.localityOnly ? selected : undefined;
             if (!item || direct) {
                 const line = direct?.address ?? address;
                 const pairCode = direct?.eircode ?? expectedCode;
-                const check = await deliveryRequest({action: auto ? 'local' : 'verify', address: line, code: pairCode}, signal);
+                const check = await deliveryRequest({action: auto || candidate?.localityOnly ? 'local' : 'verify', address: line, code: pairCode}, signal);
                 if (signal.aborted) return;
                 if (check.hit === true) {
                     // 本站只证实当前输入，不用第三方数据覆盖街道、单元或手选的配送区。
@@ -287,7 +305,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     const street = unit ? line.slice(unit.length + 2) : line;
                     const next: DeliveryDraft = {
                         address: line, eircode: pairCode, verified: {address: street, eircode: pairCode},
-                        town: check.town, addedUnit: unit, proof: check.proof, zoneChoice: direct ? undefined : draft.zoneChoice
+                        town: check.town, addedUnit: unit, proof: check.proof, zoneChoice: direct ? undefined : draft.zoneChoice,
+                        trustedLocal: 'trustedLocal' in check && check.trustedLocal === true && !unit
                     };
                     const checked = assessAddress(next, zones);
                     if (!checked.matches || !street) throw new Error('Inconsistent address result');
@@ -316,6 +335,11 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     return;
                 }
                 item = rows[0];
+                // A code-only search may first reveal the town in the single result.
+                if (clearlyOutside(item.address, zones)) {
+                    setMessage(outsideNotice);
+                    return;
+                }
             }
             if (!item.link) throw new Error('Missing link');
             const lookupCode = selected?.eircode || expectedCode;
@@ -404,13 +428,13 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 {address ? 'Address and Eircode don’t match. Compare the addresses below.'
                     : 'Check the address we found for your Eircode below.'}
             </p>}
-            {!checking && !proposal && !result && !verified && !conflict && !codeChoices.length && !message && (
+            {!outside && !checking && !proposal && !result && !verified && !conflict && !codeChoices.length && !message && (
                 <p className="nb-saved-check" id="delivery-entry-hint">
                     {inlineCode ? <>We found <b>{code}</b> in your address. No need to enter it again.</>
                         : <>Search by street or enter your Eircode <b>only once</b> below. Choose your address from the results.</>}
                 </p>
             )}
-            {needsCheck && message && <p className="nb-address-warning" role="alert">We couldn’t verify your address. Check your house number and Eircode, then try again.</p>}
+            {needsCheck && message && message !== outsideNotice && <p className="nb-address-warning" role="alert">We couldn’t verify your address. Check your house number and Eircode, then try again.</p>}
             <form className="relative" role="search" aria-label="Find a delivery address" autoComplete="off"
                   onSubmit={event => event.preventDefault()}>
                 <Input id={queryId} data-nb-query="" ref={input} type="search" className="h-11" role="combobox"
@@ -453,7 +477,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             </form>
 
             <div id="address-guidance" role="status" aria-live="polite">
-                {!checking && !proposal && !verified && !conflict && !message && !canCheck && (
+                {!outside && !checking && !proposal && !verified && !conflict && !message && !canCheck && (
                     <p className={draft.clearedCode && !code ? 'nb-code-cleared' : 'nb-code-help'}>
                         {draft.clearedCode && !code ? 'Address changed. The previous Eircode was cleared. ' : ''}
                         {code ? 'Enter all seven characters of your Eircode.'
@@ -462,7 +486,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                             : 'Select a suggestion to fill in the Eircode automatically.'}
                     </p>
                 )}
-                {conflict && !proposal && !checking && (
+                {!outside && conflict && !proposal && !checking && (
                     <div className="nb-code-cleared" id="postcode-warning">
                         <strong>These Eircodes don’t match.</strong> Verify the correct one before ordering or search for your address again.
                         <div className="nb-code-actions">
@@ -474,7 +498,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                         </div>
                     </div>
                 )}
-                {!verified && !conflict && !code && address.length >= 3 && !checking && !expanded && !proposal && (
+                {!outside && !verified && !conflict && !code && address.length >= 3 && !checking && !expanded && !proposal && (
                     <button id="find-eircode" className="nb-search-again" type="button" onClick={() => {
                         input.current?.focus();
                         change(draft.address);
@@ -536,7 +560,9 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             {(mismatch || codeChanged) && !conflict && <p id="postcode-warning" role="alert" className="nb-check-note">
                 This address was verified with {previousCode || draft.verified?.eircode}. Verify it again before ordering.
             </p>}
-            {message && !expanded && <p className="nb-check-note" role="status">{message}</p>}
+            {outside && !proposal && !result && !checking && !expanded &&
+                <p className="nb-check-note" role="status">{outsideNotice}</p>}
+            {!outside && message && !expanded && <p className="nb-check-note" role="status">{message}</p>}
             {assessment.ready && zone && <div className="nb-check-result" role="status">
                 <CheckCircle2 size={18} aria-hidden/><span>Delivery address verified · {code}{draft.addedUnit && <small className="block">Your added detail, {draft.addedUnit}, will be sent to the driver.</small>}</span>
             </div>}
@@ -580,8 +606,10 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                     onClick={() => {reset(); onChange(proposal);}}>Use matched address</button>
                 <button type="button" className="nb-check-edit" onClick={() => {reset(); input.current?.focus();}}>Edit instead</button>
             </div>}
-            {address && !zone && !expanded && !checking && !proposal && (
-                <p className="nb-check-note">{outsideTown ? 'We couldn’t match this town to a delivery area.'
+            {!outside && message !== outsideNotice && address && !zone && !needsArea && !expanded && !checking && !proposal && (
+                <p className="nb-check-note" role="status">{assessment.areaReview ?
+                    'Please check the street and town, or contact the shop to confirm the delivery area and fee.' :
+                    outsideTown ? 'We couldn’t match this town to a delivery area.'
                         : 'Enter the town separately from the street name.'}
                     {' '}<a href="/delivery-areas" target="_blank" rel="noopener noreferrer">Check delivery areas</a></p>
             )}

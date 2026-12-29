@@ -5,11 +5,16 @@ import {assessAddress, previousDelivery, savedAddress, type DeliveryDraft} from 
 
 type Check = {draft: DeliveryDraft; owner: string};
 
-export function useDeliveryCheck(saved: Record<string, unknown>, zones: ShippingZone[], member: unknown) {
+export function useDeliveryCheck(saved: Record<string, unknown>, zones: ShippingZone[], member: unknown, previousZone?: unknown) {
     const owner = String(member ?? '').trim();
     const [entry, setEntry] = useState<Check>(() => {
         const previous = previousDelivery(saved);
-        return {owner, draft: savedAddress(previous.address, previous.eircode, saved)};
+        const draft = savedAddress(previous.address, previous.eircode, saved);
+        // Only a matching highest-price area may inherit an existing choice.
+        if (draft.address && (typeof previousZone === 'number' || typeof previousZone === 'string')) {
+            draft.zoneChoice = String(previousZone);
+        }
+        return {owner, draft};
     });
 
     // 同页切换会员时，旧顾客的输入、凭据和迟到的请求都不能进入新订单。

@@ -63,7 +63,7 @@ export default function CheckoutForm({options = {}, onPlaced}: CheckoutFormProps
     // 核验时保留完整历史记录，单独比对原地址正文中的邮编和各代邮编字段。
     const zones: ShippingZone[] = Array.isArray(options.shipping_zones) ? options.shipping_zones : [];
     const [addressStep, setAddressStep] = useState<AddressStep>('idle');
-    const {delivery, setDelivery, validNow, restoring} = useDeliveryCheck(saved, zones, currentUser.id);
+    const {delivery, setDelivery, validNow, restoring} = useDeliveryCheck(saved, zones, currentUser.id, options.shipping_zone_id);
     const assessment = assessAddress(delivery, zones);
     const isDelivery = shippingMethod === 'flat_rate';
     // 配送必须使用当前匹配的区域编号。存在多个待选地区时暂停报价，自取保留原设置。

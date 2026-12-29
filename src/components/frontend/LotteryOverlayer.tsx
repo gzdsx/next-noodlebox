@@ -111,11 +111,22 @@ export default function LotteryOverlayer({settings, onClose}: {
     const pending = useRef(false);
     const accepting = useRef(false);
     const signedIn = session.status === 'authenticated';
-    const {summary, check} = useMemberPoints();
-    const balance = summary?.points;
+    const {summary, status, revision, check} = useMemberPoints();
+    const balance = status === 'done' && summary?.points?.trim() ? Number(summary.points) : NaN;
     useEffect(() => { check(); }, [check]);
     const enabled = settings.enable === 'yes';
     const price = plainText(String(settings.price ?? ''));
+    const cost = Number(price);
+    const validCost = price !== '' && Number.isSafeInteger(cost) && cost >= 0;
+    const ready = Number.isSafeInteger(balance);
+    const shortfall = signedIn && ready && validCost ? Math.max(0, cost - balance) : 0;
+    // Block a rejected balance until it changes, even if it later returns to the same amount.
+    const [refused, setRefused] = useState<string | null>(null);
+    const drawKey = JSON.stringify([session.data?.user?.id, price]);
+    const balanceKey = JSON.stringify([drawKey, revision, balance]);
+    const stale = refused === balanceKey;
+    const canOpen = enabled && session.status !== 'loading' &&
+        (!signedIn || (validCost && ready && !shortfall && !stale));
     // 用请求序号忽略旧结果，避免较慢的响应覆盖后来打开的列表。
     async function openList() {
         const id = ++request.current;
@@ -141,7 +152,7 @@ export default function LotteryOverlayer({settings, onClose}: {
 
     // 先确认登录和请求状态，同一次点击只提交一次开奖请求。
     const draw = async () => {
-        if (!enabled || pending.current || result) return;
+        if (!canOpen || pending.current || result) return;
         if (!signedIn) {
             window.location.assign('/auth/login?redirect=' + encodeURIComponent(window.location.pathname + window.location.search));
             return;
@@ -152,16 +163,21 @@ export default function LotteryOverlayer({settings, onClose}: {
         setPointsWon(0);
         try {
             const response = await getLotteryResult();
-            if (!response?.data || typeof response.data !== 'object') {
-                setError(plainText(settings.not_winning_text) || 'Check your points and cart before trying again.');
+            if (!response.ok) {
+                if (response.reason === 'insufficient') {
+                    setRefused(balanceKey);
+                } else {
+                    setError(response.reason === 'login' ? 'Please log in again to play.'
+                        : 'We couldn’t confirm the draw. Check your points and cart before trying again.');
+                }
                 return;
             }
             accepting.current = false;
             setResult({...response.data});
             void session.update({updatedAt: new Date().toISOString()}).catch(() =>
                 toast.error('Refresh your account to see your latest balance.'));
-        } catch (reason) {
-            setError(reason instanceof Error ? reason.message : 'Check your points and cart before trying again.');
+        } catch {
+            setError('We couldn’t confirm the draw. Check your points and cart before trying again.');
         } finally {
             // 开奖结束后重新获取实际余额，避免客户端猜测扣分或中奖积分。
             refreshPoints();
@@ -193,9 +209,12 @@ export default function LotteryOverlayer({settings, onClose}: {
 
     const title = result ? plainText(settings.winning_text) || 'You won!'
         : list ? 'Prize list' : plainText(settings.name) || 'Lucky Draw';
-    const cost = price && Number.isFinite(Number(price)) ? Number(price).toLocaleString('en-IE') + ' pts' : price;
+    const costText = validCost ? cost.toLocaleString('en-IE') + ' pts' : '';
     const label = !enabled ? 'Draw unavailable' : !signedIn ? 'Log in to play'
-        : cost ? 'Open for ' + cost : 'Open chest';
+        : !validCost ? 'Draw unavailable'
+        : !ready ? (status === 'loading' ? 'Checking points…' : 'Points unavailable')
+        : shortfall ? 'You need ' + shortfall.toLocaleString('en-IE') + (shortfall === 1 ? ' more point' : ' more points')
+        : stale ? 'Not enough points' : 'Open for ' + costText;
 
     return (
         <Dialog.Root open onOpenChange={open => {if (!open) close();}}>
@@ -203,22 +222,25 @@ export default function LotteryOverlayer({settings, onClose}: {
                 <Dialog.Overlay className="nb-lotto-overlay"/>
                 <Dialog.Content className="nb-lotto-panel" data-mode={list ? 'list' : result ? 'winner' : 'play'}>
                     <div className="nb-lotto-top">
-                        <span><Coins size={17}/>{signedIn && balance != null && balance !== '' && Number.isFinite(Number(balance))
-                            ? Number(balance).toLocaleString('en-IE') + ' pts' : 'Noodle Box'}</span>
+                        <span><Coins size={17}/>{signedIn && ready
+                            ? balance.toLocaleString('en-IE') + ' pts' : 'Noodle Box'}</span>
                         <button type="button" onClick={close} disabled={loading}
                                 aria-label={result ? 'Collect prize' : list ? 'Back to chest' : 'Close Lucky Draw'}><X size={21}/></button>
                     </div>
                     <Dialog.Title className="nb-lotto-title">{title}</Dialog.Title>
                     <Dialog.Description className="nb-lotto-description">
                         {result ? 'Your prize' : list ? 'Available rewards'
-                            : plainText(settings.description) || (enabled && cost ? cost + ' per draw' : '')}
+                            : enabled && (shortfall || stale) ? costText + ' per draw'
+                            : plainText(settings.description) || (enabled && costText ? costText + ' per draw' : '')}
                     </Dialog.Description>
                     {error && !list && <p role="alert" className="nb-lotto-error">{error}</p>}
                     {result ? <LotteryPrizeClient prize={result} settings={settings} onPick={accept}/>
                         : list ? <PrizeList catalogue={catalogue} onBack={backToChest} onRetry={openList}/>
                         : <>
-                            <LotteryChestBox onOpened={draw} signedIn={signedIn} loading={loading}
-                                             enabled={enabled && session.status !== 'loading'} label={label}/>
+                            <LotteryChestBox key={drawKey} onOpened={draw} signedIn={signedIn}
+                                             loading={loading} enabled={canOpen} label={label}/>
+                            {enabled && signedIn && (stale || (!ready && status !== 'loading')) &&
+                                <button type="button" className="nb-lotto-link" onClick={check}>Refresh points</button>}
                             {pointsWon > 0 && <span role="status" className="nb-lotto-earned">+{pointsWon} pts</span>}
                             <button className="nb-lotto-link" type="button" disabled={loading} onClick={openList}>
                                 <Gift size={18}/>View prizes<ChevronRight size={16}/>

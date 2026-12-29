@@ -5,6 +5,7 @@ import type {ShippingZone} from '@/types';
 type Pair = {address: string; eircode: string};
 export type DeliveryDraft = Pair & {
     proof?: string;
+    trustedLocal?: boolean;
     verified?: Pair;
     town?: string;
     saved?: boolean;
@@ -84,17 +85,20 @@ export function fromLookup(data: {label?: unknown; postcode?: {value?: unknown};
 // the building. Never replace a different flat number returned by the provider.
 const unitPrefix = /^(?:apartment|apt|flat|unit|suite|room)\.?\s+#?(?:[a-z]{0,2}\d{1,5}[a-z]?|[a-z])$/i;
 const compareStreet = (line: string) => streetOnly(line).replace(/[.,\s]+/g,' ').trim().toLowerCase();
-// Only ignore a trailing country and a missing county when comparing the
-// same building. Two explicitly different counties are never equivalent.
-// 比较同一栋楼时允许一方省略郡名，双方都写了郡名时必须一致。
-function sameBuilding(a: string, b: string) {
+// Compare the local county aliases only for the same complete Eircode.
+// A selected address without that evidence still requires explicit review.
+function sameBuilding(a: string, b: string, matchedCode=false) {
     const parts = (line: string) => {
-        const name = compareStreet(line).replace(/ (?:ireland|éire|eire|ie)$/, '');
+        const folded = compareStreet(line);
+        const name = /\b(?:unit|apt|apartment|flat|suite|room|block|floor|building|house|lodge|cottage|door) (?:ie|irl|ireland|éire|eire)$/.test(folded)
+            ? folded : folded.replace(/ (?:republic of ireland|ireland|éire|eire|irl|ie)$/, '');
         const county = / (?:(?:county|co) )?(louth|meath)$/.exec(name);
-        return {base: county ? name.slice(0, county.index) : name, county: county?.[1]};
+        const base = county ? name.slice(0, county.index) : name;
+        if (!/\p{L}{2}/u.test(base) || /\b(?:unit|apt|apartment|flat|suite|room|block|floor|building|house|lodge|cottage|door|county|co|lh|mh|louth|meath)$/.test(base)) return {base:name};
+        return {base,county:county?.[1]};
     };
     const x = parts(a), y = parts(b);
-    return x.base === y.base && (!x.county || !y.county || x.county === y.county);
+    return x.base === y.base && (matchedCode || !x.county || !y.county || x.county === y.county);
 }
 
 // 建议条目上若显示邮编，详情返回的码也必须与它一致。
@@ -105,11 +109,13 @@ export function suggestionMatchesCode(label: string, code: string) {
 // 街道关键词可以由建议补全。顾客已明确填写门牌、楼号或邮编时，目的地变化需要本人确认。
 export function needsAddressReview(typed: string, code: string, next: DeliveryDraft) {
     if (code && formatCode(code) !== next.eircode) return true;
+    if (codesIn(typed).some(c=>c!==next.eircode)) return true;
     const line = streetOnly(typed);
     // A broad search like "West Street" is completed by choosing a full
     // suggestion. A precise destination must not be changed without consent.
     return !!line && (!!code || /[\d,]|\b(?:apartment|apt|flat|unit|suite|room|block)\b/i.test(line)) &&
-        !sameBuilding(line, next.address);
+        !sameBuilding(line, next.address, validCode(next.eircode) &&
+            (formatCode(code)===next.eircode || codesIn(typed).includes(next.eircode)));
 }
 
 // 仅在同一栋楼且服务商未给出房号时保留顾客补填的单元号。该补充信息单独标记给司机。
@@ -123,21 +129,174 @@ export function reconcileUnit(typed: string, result: DeliveryDraft): DeliveryDra
 
 export const validCode = (code: string) => codeShape.test(compact(code));
 
-// Exclude names used as streets or as parts of another word. The same
-// locality may also appear later as the actual town ("Slane Road, Slane").
-const word = /[\p{L}\p{N}'’]/u;
-const streetSuffix = /^[\s.-]+(?:(?:upper|lower|old|new|link|bypass|main)\s+)?(?:road|r\.?\s?d|street|st|avenue|ave|av|drive|dr|lane|ln|park|pk|court|ct|way|place|pl|square|sq|terrace|tce|close|crescent|cres|gardens|grove|heights|view|green|walk|villas|estate|mews|quay|hill|bridge|by[ -]?pass|apartments?|apts?|business (?:park|cent(?:re|er))|retail park|shopping cent(?:re|er)|industrial estate)\b/i;
-// 逐次检查地名边界及道路后缀。例如 Drogheda Road, Duleek 按 Duleek 计费，不能被路名抢先匹配。
-function isLocality(line: string, title: string) {
-    if (!title) return false;
-    for (let at = line.indexOf(title); at !== -1; at = line.indexOf(title, at + title.length)) {
-        const after = line.slice(at + title.length);
-        if (!word.test(line[at - 1] ?? '') && !word.test(after[0] ?? '') && !streetSuffix.test(after)) return true;
-    }
-    return false;
+// Compare place names on a separate copy. Keep the delivery label intact.
+const fold = (s: string) => s.toLowerCase().replace(/\p{M}+/gu,'')
+    .replace(/á/g,'a').replace(/é/g,'e').replace(/í/g,'i').replace(/ó/g,'o').replace(/ú/g,'u')
+    .replace(/’/g,"'").replace(/[\s.\u2010-\u2014-]+/g,' ').trim()
+    .replace(/(^|[^\p{L}\p{N}'])droichead atha(?![\p{L}\p{N}'])/gu,'$1drogheda');
+const country = /(?:^| )(?:(?:republic of )?ireland|ie|irl|eire)$/;
+const county = /(?:^| )(?:(?:county|co) )?(?:louth|meath|lh|mh)$/;
+const streetType = /^(?:roads?|r ?(?:\/ ?)?ds?|street|st|avenue|ave|av|drive|dr|lane|ln|boulevard|blvd|terrace|tce|crescent|cres|quay|by ?pass|parade)$/;
+const siteType = /^(?:park|pk|court|ct|way|place|pl|square|sq|close|cl|gardens|gdns|grove|heights|hts|view|green|walk|villas|estate|mews|hill|bridge|apartments?|apts?|business (?:park|cent(?:re|er))|retail park|shopping cent(?:re|er)|industrial estate|houses?|woods?|lodge|flats?|block|buildings?|hall|plaza|manor|grange|glen|village|school|hotel|hospital|college|station|valley|rise|row|gate|lawn|lawns)$/;
+const qualifier = /(?:^| )(?:village|north|south|east|west|upper|lower|town cent(?:re|er))$/;
+const street = / (?:roads?|r ?(?:\/ ?)?ds?|street|st|avenue|ave|av|drive|dr|lane|ln|boulevard|blvd|terrace|tce|crescent|cres|quay|by ?pass|parade)$/;
+const zoneCode = /(?<![\p{L}\p{N}])(?:[acdefhknprtvwxy]\d\d|d6w)(?!\s+park\b)(?:[\s–—-]*[acdefhknprtvwxy0-9]){4}(?![\p{L}\p{N}])/giu;
+export function zoneCents(value: unknown): number | undefined {
+    if (typeof value !== 'number' && typeof value !== 'string') return;
+    const m = /^(\d{1,5})(?:\.(\d{1,2})0*)?$/.exec(String(value));
+    if (m) return Number(m[1])*100 + Number((m[2] ?? '').padEnd(2,'0'));
 }
 
-export function assessAddress(draft: DeliveryDraft, zones: ShippingZone[]) {
+// Shared by the checkout and its server-side order gate. Eircode, provider
+// city, list order and the remembered choice cannot lower a matched fee.
+function destinations(line: string, zones: ShippingZone[], choice?: string, town?: string) {
+    const none = {areas: [] as ShippingZone[], zone: undefined, detail: '', tie: false, areaReview: false};
+    if (!Array.isArray(zones) || !zones.length || zones.length > 1000 ||
+        line.length > 1024 || new TextEncoder().encode(line).length > 1024 ||
+        /[\x00-\x1f\x7f<>@]|\p{Cf}|https?:\/\//iu.test(line)) return none;
+    const parts = line.split(zoneCode);
+    if (parts.length > 2 || (parts.length === 2 && fold(parts[1]).replace(/^[ ,]+|[ ,]+$/g,'').replace(country,''))) return none;
+    const prices = new Map<string,number>(), ids = new Set<number>();
+    for (const z of zones) {
+        const name = fold(text(z?.title)), fee = zoneCents(z?.fee);
+        if (!name || name.includes(',') || !Number.isSafeInteger(z.id) || z.id < 1 || ids.has(z.id) ||
+            fee === undefined || (prices.has(name) && prices.get(name) !== fee)) return none;
+        ids.add(z.id);
+        prices.set(name,fee);
+    }
+    // Laravel requires the literal tariff title in the shipping address.
+    // Recognise a known spelling gap for review, never rewrite the destination.
+    const checkBellewstown = prices.has('bellowstown') && !prices.has('bellewstown');
+    // Only the locality parser knows this alias. Keep the delivery label, proof
+    // and tariff intact. A dedicated tariff wins if the shop adds one later.
+    const great = 'donacarney great';
+    const alias = prices.has('donacarney') && !prices.has(great);
+    const village = 'tullyallen village';
+    const villageAlias = prices.has('tullyallen') && !prices.has(village);
+    const canonical = (name: string) => villageAlias && name === village ? 'tullyallen' :
+        alias && name === great ? 'donacarney' : name;
+    const names = [...prices.keys(), ...(checkBellewstown ? ['bellewstown'] : []), ...(alias ? [great] : [])]
+        .sort((a,b) => b.length-a.length);
+    const hits = new Set<string>();
+    const tailName = (s: string) => names.find(n => s === n || s.endsWith(' '+n));
+    const beforeTowns = (part: string) => {
+        for (let name = tailName(part); name; name = tailName(part)) {
+            part = part.slice(0,-name.length).trimEnd();
+        }
+        return part;
+    };
+    const segments: string[] = [];
+    let villageIndex = -1;
+    for (const raw of parts[0].split(',')) {
+        // Only a whole locality segment can mean Tullyallen. Keep longer road,
+        // estate and building names intact, and preserve a separate shop tariff.
+        const segment = fold(raw).replace(country,'').replace(county,'');
+        const part = segment === village ? canonical(segment) : segment;
+        if (!part) continue;
+        const prior = segments[segments.length-1];
+        // A punctuation split in "7 Slane, Rd., Drogheda" does not make Slane a town.
+        if (prior && tailName(prior)) {
+            const suffix = beforeTowns(part);
+            const splitAlias = (alias && tailName(prior) === great) || villageIndex === segments.length-1;
+            if (tailName(prior) === 'tullyallen' && /^village(?: |$)/.test(suffix)) {
+                if (!streetType.test(suffix.slice('village '.length))) return {...none,areaReview:true};
+                segments[segments.length-1] += ' '+part;
+                continue;
+            }
+            if (streetType.test(suffix) || (splitAlias && streetType.test(suffix
+                .replace(/^(?:upper|lower|old|new|link|bypass|main) /,'').replace(/ (?:north|south|east|west|upper|lower)$/,'')))) {
+                segments[segments.length-1] += ' '+part;
+                continue;
+            }
+            if (siteType.test(suffix) || suffix.search(qualifier)===0) return {...none,areaReview:true};
+        }
+        if (segment === village) villageIndex = segments.length;
+        segments.push(part);
+    }
+    const uncertain = new Set<string>();
+    const position = new Map<string,number>();
+    let offset = 0;
+    const detail = segments.map(part => {
+        const start = offset;
+        offset += part.length+1;
+        // Peel consecutive complete localities only. In "Donore Road Drogheda"
+        // the road stays intact and cannot compete with the actual town.
+        while (part) {
+            const place = tailName(part);
+            if (!place || street.test(place)) break;
+            if (/(?:^| )(?:bothar|sraid|lana|ascaill) $/.test(part.slice(0,-place.length))) break;
+            if (alias && place === great && /(?:^| )(?:upper|lower|north|south|east|west|old|new) $/.test(part.slice(0,-place.length))) {
+                uncertain.add(great);
+                break;
+            }
+            const key = canonical(place);
+            hits.add(key);
+            // Towns are peeled from the end. Use their position in this
+            // address, not the order of the tariff or the order of detection.
+            position.set(key,Math.max(position.get(key) ?? -1,start+part.length-place.length));
+            part = part.slice(0,-place.length).trimEnd();
+        }
+        const q = part.search(qualifier);
+        const maybe = q>0 ? tailName(part.slice(0,q)) : undefined;
+        if (maybe) uncertain.add(canonical(maybe));
+        return part;
+    }).join(',');
+    if ([...uncertain].some(name => !hits.has(name))) return {...none,areaReview:true};
+    if (checkBellewstown && hits.has('bellewstown')) return {...none,areaReview:true};
+    // A provider town must be an independent locality in the address. It may
+    // corroborate the label; it cannot overrule another higher-price place.
+    const supplied = fold(text(town)).replace(/,\s*(?:(?:co|county) )?(?:meath|louth|ireland|ie|eire)$/u,'');
+    if (!hits.size || (supplied && !hits.has(canonical(supplied)))) return none;
+    const highest = Math.max(...[...hits].map(n => prices.get(n)!));
+    const top = new Map<string,ShippingZone>();
+    for (const z of zones) {
+        const name = fold(z.title);
+        if (!hits.has(name) || prices.get(name) !== highest) continue;
+        // Same-name, same-fee aliases represent a single locality. Preserve
+        // the actual selected ID whenever the tariff contains that ID.
+        if (!top.has(name) || String(z.id) === choice) top.set(name,z);
+    }
+    const areas = [...top.values()];
+    const zone = areas.find(item => String(item.id) === choice) ?? areas.reduce((last,item) =>
+        position.get(fold(item.title))! > position.get(fold(last.title))! ? item : last);
+    return {areas, zone, detail, tie: areas.length>1 && !zone, areaReview:false};
+}
+
+// R9.7. Route only recognisable, complete, out-of-area town fields to
+// manual review. No inference from the Eircode, county, or a failed search.
+// Keep this independent of authorization and prices. The tariff remains authoritative.
+const outsideTowns = new Set([
+    'ardee','ashbourne','balbriggan','castlebellingham','dundalk','gormanston',
+    'grangebellew','kentstown','navan','rathkenny','stamullen','stamullin',
+    'tallanstown','togher','trim','dublin','dublin 20','mallow','cork','ballina','kill'
+]);
+export function clearlyOutside(line: string, zones: ShippingZone[]): boolean {
+    if (!Array.isArray(zones) || !zones.length || zones.length > 1000 ||
+        typeof line !== 'string' || line.length > 1024 || /[\x00-\x1f<>@]|\p{Cf}/u.test(line)) return false;
+    const tokens = line.split(zoneCode);
+    if (tokens.length > 2 || (tokens.length === 2 && !/^[ ,.]*(?:ireland|éire|eire|ie|irl)?[ ,.]*$/iu.test(tokens[1]))) return false;
+    const parts = tokens[0].replace(/[,. ]+$/u,'').split(',').map(fold);
+    if (parts.some(s => !s)) return false;
+    if (/^(?:(?:republic of )?ireland|ie|irl|eire)$/.test(parts[parts.length-1])) parts.pop();
+    const region = parts[parts.length-1] || '';
+    if (/^(?:(?:county|co) (?:meath|louth|dublin|kildare|mayo|cork)|meath|louth|lh|mh)$/.test(region)) parts.pop();
+    const town = parts[parts.length-1];
+    if (!outsideTowns.has(town) || (town==='kill' && !/^(?:county|co) kildare$/.test(region)) ||
+        (town==='ballina' && !/^(?:county|co) mayo$/.test(region))) return false;
+    if (parts.length>1 && /(?:^| )(?:bothar|sraid|lana|ascaill|apt|apartment|unit|suite|flat|building|house|block|room)$/.test(parts[parts.length-2])) return false;
+    const prices=new Map<string,number>(),ids=new Set<number>();
+    for (const z of zones) {
+        const name=fold(text(z?.title)), fee=zoneCents(z?.fee);
+        if (!name || name.includes(',') || !Number.isSafeInteger(z.id) || z.id < 1 || ids.has(z.id) ||
+            fee===undefined || (prices.has(name) && prices.get(name)!==fee)) return false;
+        ids.add(z.id); prices.set(name,fee);
+    }
+    if (prices.has(town) || (/^stamull[ei]n$/.test(town) && (prices.has('stamullin') || prices.has('stamullen')))) return false;
+    const found=destinations(line,zones);
+    return !found.areaReview && !found.zone && !found.areas.length;
+}
+
+export function assessAddress(draft: DeliveryDraft, zones: ShippingZone[], trustedLocal = false) {
     const address = streetOnly(draft.address);
     const embeddedCodes = codesIn(draft.address);
     // A unit such as “Apt A12” is not a partial postcode. Keep the
@@ -145,26 +304,13 @@ export function assessAddress(draft: DeliveryDraft, zones: ShippingZone[]) {
     // 识别残缺邮编前先排除带标签的公寓编号，避免把 Apt A12 当成邮编开头。
     const forCodeCheck = address.replace(/\b(?:apt|apartment|unit|flat|suite|room|block|no)\.?\s+[a-z]\s*\d\d(?=\s*(?:,|$))/gi, '');
     const code = formatCode(draft.eircode) || embeddedCodes[0] || text(forCodeCheck.match(partialCode)?.[0]);
-    const lower = address.toLowerCase();
-    // Never use an Eircode prefix to infer a fee. Preserve the shop's
-    // ordering for multiple locality matches and use only IDs in its list.
-    const town = text(draft.town).toLowerCase().replace(/\s+/g, ' ').replace(/^droichead [áa]tha\b/u,'drogheda')
-        .replace(/,\s*(?:(?:co\.?|county)\s+)?(?:meath|louth|ireland|ie|éire|eire)\.?$/u, '');
-    // 只能从店铺返回的配送区选择。Eircode 前三位和搜索建议顺序都不能用于推算费用。
-    const localities = zones.filter(zone => isLocality(lower, text(zone.title).toLowerCase()));
-    // A provider town must agree with the label and our coverage. A previous
-    // manual choice may still apply when the provider supplied no town.
-    // 详情明确给出城镇时，地址和费表必须同时匹配该镇。旧的手选区不得覆盖这次查询结果。
-    const areas = town ? localities.filter(item => text(item.title).toLowerCase() === town) : localities;
-    const outsideTown = !!town && !areas.length;
-    const zone = areas.find(item => String(item.id) === draft.zoneChoice) ?? areas[0];
-    const detail = localities.reduce((line, item) => line.split(item.title.toLowerCase()).join(''), lower)
-        .replace(/\b(?:(?:co\.?|county)\s+)?(?:louth|meath|ireland|irl|ie|eire)\b/gu, '')
-        .replace(/(?:\b(?:co|county)\b|éire)/gu, '');
+    const {areas,zone,detail,tie,areaReview} = destinations(draft.address,zones,draft.zoneChoice,draft.town);
+    const outsideTown = !!text(draft.town) && !areas.length;
     // An apartment identifier alone cannot locate a building within a town.
     const unitOnly = /^(?:(?:apt|apartment|unit|flat|suite|room|block|no|number)\.?\s*)?#?\s*(?:\d+[a-z]?|[a-z]\d*)\.?$/i;
     // 只有城镇、郡名或楼内房号时，司机仍无法确定是哪栋楼，需补充完整地址。
-    const hasStreet = !!zone && detail.split(',').some(part => /\p{L}/u.test(part) && !unitOnly.test(part.trim()));
+    const localityOnly = areas.length>0 && detail.split(',').every(part => !part.trim());
+    const street = areas.length>0 && detail.split(',').some(part => /\p{L}/u.test(part) && !unitOnly.test(part.trim()));
     // The existing map job only uses the street when there is no Eircode.
     // These characters can truncate its query. Let the customer choose new wording.
     const unsafeForMap = !code && /[#&+]/.test(address);
@@ -174,16 +320,15 @@ export function assessAddress(draft: DeliveryDraft, zones: ShippingZone[]) {
     const verifiedLine = draft.verified ? (draft.addedUnit ? draft.addedUnit + ', ' : '') + draft.verified.address : '';
     // 核对完整地址、附加房号和邮编，确保验证后的内容仍与当前准备提交的目的地相符。
     const matches = validCode(code) && !conflict && validUnit && verifiedLine === address && draft.verified?.eircode === code;
+    // A provider pin or a valid code alone cannot establish a locality-only
+    // destination. The order gate supplies the flag from the signed receipt.
+    const local = trustedLocal === true || (draft.trustedLocal === true && !!draft.proof?.trim());
+    const localityProof = !street && local && localityOnly && matches && !draft.addedUnit;
+    const hasStreet = street || localityProof;
     const mismatch = conflict || (!!draft.verified && !matches);
     const canCheck = !!code && codeShape.test(compact(code)) && !matches && !conflict;
-    // A verified Eircode drives navigation. A delivery quote or a saved zone is
-    // not evidence that the street and code still describe the same building.
-    // Preserve the site's provisional quote while typing. When the provider
-    // returns no town and multiple distinct zones, ask before charging.
-    // 多个不同区名都匹配时，必须由顾客明确选择有效区域。重复配置的同名区不额外弹出选择。
-    const needsArea = !!matches && new Set(areas.map(item => item.title.trim().toLowerCase())).size > 1 &&
-        !areas.some(item => String(item.id) === draft.zoneChoice);
-    const ready = hasStreet && matches && !needsArea;
-    return {address, code, zone, areas, outsideTown, hasStreet, unsafeForMap, matches, mismatch, conflict,
+    const needsArea = !!matches && tie;
+    const ready = !!zone && hasStreet && matches && !needsArea;
+    return {address, code, zone, areas, outsideTown, areaReview, hasStreet, localityOnly, localityProof, unsafeForMap, matches, mismatch, conflict,
         enteredCodes, canCheck, needsArea, ready};
 }
