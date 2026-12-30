@@ -25,6 +25,48 @@ type Props = {
 };
 
 const bookLimit = 3;
+const externalLimit = 8;
+
+type CheckedChoice = {found: DeliveryDraft; destination: string; proof: string};
+
+// A refreshed signature or token may point at the same provider record. Never group
+// by postcode, approximate spelling or house number. Keep unit choices separate.
+function choiceKey(item: Suggestion) {
+    if (!item.link) return;
+    try {
+        const url = new URL(item.link);
+        if (url.origin !== 'https://api.autoaddress.com' || !/^\/3\.0\/lookup\/?$/i.test(url.pathname) ||
+            url.username || url.password || url.hash) return;
+        const id = url.searchParams.get('aa3id') || url.searchParams.get('aa3Id');
+        return JSON.stringify([id ? 'id' : 'link', id || item.link, item.address]);
+    } catch { return; }
+}
+
+function standaloneCode(value: string) {
+    return validCode(value) && savedAddress(value, '').eircode === formatCode(value);
+}
+
+// Split the display only. Selection still receives the original suggestion.
+function OptionText({item}: {item: Suggestion}) {
+    const suffix = item.address.match(/(?:^|[\s,])([a-z0-9]{3}[\s-]*[a-z0-9]{4})\s*$/i);
+    const postal = suffix && standaloneCode(suffix[1]) ? formatCode(suffix[1]) : '';
+    const display = suffix && postal && (!item.eircode || item.eircode === postal)
+        ? item.address.slice(0, suffix.index).replace(/[,\s]+$/, '') : item.address;
+    const [main, ...rest] = (display || item.address).split(/,\s*/);
+    const eircode = item.eircode || (display ? postal : '');
+    return <>
+        <span className="nb-option-main">
+            <span>{main}</span>
+            {eircode && <b className="nb-result-code">{eircode}</b>}
+        </span>
+        <span className="nb-option-detail">
+            <span className={item.savedRecord ? 'nb-source-book' : 'nb-source-auto'}>
+                {item.savedRecord ? 'Address book' : 'Autoaddress'}
+            </span>
+            {rest.join(', ')}
+        </span>
+    </>;
+}
 const outsideNotice = 'This address is outside our delivery area. Enter a different address or choose Collection.';
 
 // 常见邮区仅用于排列建议，配送资格和运费以店铺的配送区列表为准。
@@ -47,7 +89,7 @@ function suggestions(data: any): Suggestion[] {
 async function searchBook(keywords: string, signal: AbortSignal, street = ''): Promise<Suggestion[]> {
     const {data} = await apiGet('/addressbooks', {keywords, limit: bookLimit}, {signal, cache: 'no-store'});
     if (signal.aborted) return [];
-    const hasCode = validCode(keywords);
+    const hasCode = standaloneCode(keywords);
     const items: unknown[] = Array.isArray(data?.items) ? data.items : [];
     const rows: Suggestion[] = [];
     for (const raw of items) {
@@ -102,6 +144,70 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const input = useRef<HTMLInputElement>(null);
     const options = [...book, ...matches];
     const expanded = open && options.length > 0;
+    const list = useRef<HTMLDivElement>(null);
+    const [showBack, setShowBack] = useState(false);
+    const [scrollable, setScrollable] = useState(false);
+    // The parent keys this component by member. No storage across checkouts or accounts.
+    const checkedChoices = useRef(new Map<string, CheckedChoice>());
+
+    function jumpToGroup() {
+        const node = list.current;
+        const firstExternal = node?.children[book.length] as HTMLElement | undefined;
+        if (!node || !firstExternal) return;
+        input.current?.focus({preventScroll: true});
+        setCurrent(-1);
+        node.scrollTop = showBack ? 0 : firstExternal.offsetTop;
+    }
+
+    // Work with the space above the on-screen keyboard, including iOS visual viewport offsets.
+    useLayoutEffect(() => {
+        const node = list.current, field = input.current;
+        if (!expanded || !node || !field) return;
+        const viewport = window.visualViewport;
+        let frame = 0;
+        function fit(reveal: boolean) {
+            if (!node || !field) return;
+            const top = viewport?.offsetTop ?? 0;
+            const bottom = top + (viewport?.height ?? window.innerHeight);
+            let rect = field.getBoundingClientRect();
+            const wanted = Math.min(290, node.scrollHeight + 2, Math.max(100, bottom - top - 155));
+            if (reveal && bottom - rect.bottom - 12 < wanted && rect.top > top + 110) {
+                const move = Math.min(rect.top - top - 110, wanted - (bottom - rect.bottom - 12));
+                window.scrollBy({top: move, behavior: 'instant'});
+                rect = field.getBoundingClientRect();
+            }
+            const below = bottom - rect.bottom - 12;
+            const above = rect.top - top - 128;
+            const flip = below < Math.min(145, node.scrollHeight) && above > below;
+            node.classList.toggle('nb-open-up', flip);
+            node.style.maxHeight = Math.max(44, Math.min(360, Math.floor(flip ? above : below))) + 'px';
+            setScrollable(node.scrollHeight > node.clientHeight + 1);
+        }
+        let reveal = false;
+        const schedule = (move: boolean) => {
+            reveal ||= move;
+            if (frame) return;
+            frame = requestAnimationFrame(() => { frame = 0; fit(reveal); reveal = false; });
+        };
+        const resize = () => schedule(true);
+        const scroll = () => schedule(false);
+        // Appending suggestions after the customer starts reading must not move the page again.
+        fit(!node.style.maxHeight);
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(scroll) : null;
+        observer?.observe(node);
+        window.addEventListener('resize', resize);
+        window.addEventListener('scroll', scroll, {passive: true});
+        viewport?.addEventListener('resize', resize);
+        viewport?.addEventListener('scroll', scroll);
+        return () => {
+            observer?.disconnect();
+            cancelAnimationFrame(frame);
+            window.removeEventListener('resize', resize);
+            window.removeEventListener('scroll', scroll);
+            viewport?.removeEventListener('resize', resize);
+            viewport?.removeEventListener('scroll', scroll);
+        };
+    }, [expanded, options.length]);
     // 仅核对已保存且有唯一完整邮编的住址。手动修改和多个邮编冲突不触发自动查。
     const outside = clearlyOutside(draft.address, zones);
     const waiting = !!(!outside && draft.saved && address && draft.eircode && canCheck && !draft.autoChecked);
@@ -128,6 +234,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         setBook([]);
         setMatches([]);
         setCurrent(-1);
+        setShowBack(false);
         setMessage('');
         setSuggestionNotice('');
     }
@@ -170,7 +277,7 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             try {
                 const session = await getToken();
                 if (signal.aborted) return [];
-                const params = new URLSearchParams({country: 'IE', address: keywords, token: session});
+                const params = new URLSearchParams({country: 'IE', address: keywords, token: session, limit: String(externalLimit)});
                 return await autocomplete(params, signal);
             } catch {
                 if (signal.aborted) return [];
@@ -185,40 +292,42 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
         reset();
         setOpen(true);
         // 只调整完整邮编的格式，保留输入中的街址和门牌。编辑地址时撤销旧凭据和配送区。
-        const query = validCode(next) ? formatCode(next) : next;
+        const query = standaloneCode(next) ? formatCode(next) : next;
         onChange({address: query, eircode: '', clearedCode: !!(draft.clearedCode || code || draft.verified)});
         if (query.trim().length < 3) return;
         const parsed = assessAddress({address: query, eircode: ''}, zones);
         if (parsed.conflict) return;
         const hasCode = validCode(parsed.code);
-        const skipExternal = hasCode || clearlyOutside(query, zones);
+        const skipExternal = clearlyOutside(query, zones);
         const keywords = hasCode ? formatCode(parsed.code) : query.trim();
         const {signal} = task.current = new AbortController();
-        // 优先返回店内记录。邮编完整时不自动发起外部联想。
+        // Suggestions only, even when a full Eircode has exactly one match. Never
+        // insert a late book response above an option the customer is tapping.
         timer.current = window.setTimeout(() => {
-            let started = false;
-            const suggestExternal = () => {
-                if (skipExternal || started || signal.aborted) return;
-                started = true;
-                setCurrent(-1);
-                setMatches([]);
-                void search(keywords, signal).then(rows => {
-                    if (signal.aborted) return;
-                    setMatches(rows);
-                    if (!rows.length) setSuggestionNotice('No suggestions found. You can still enter your Eircode below.');
-                }).catch(() => {
-                    if (!signal.aborted) setSuggestionNotice('Address suggestions are unavailable. Enter your Eircode below or choose Collection.');
+            const local = new AbortController();
+            const deadline = window.setTimeout(() => local.abort(), 1200);
+            const cancel = () => local.abort();
+            signal.addEventListener('abort', cancel, {once: true});
+            const first = searchBook(keywords, local.signal, parsed.address)
+                .catch((): Suggestion[] => [])
+                .then(rows => {
+                    if (!signal.aborted) setBook(rows);
+                    return rows;
+                }).finally(() => {
+                    window.clearTimeout(deadline);
+                    signal.removeEventListener('abort', cancel);
                 });
-            };
-            if (!skipExternal) timer.current = window.setTimeout(suggestExternal, 650);
-            searchBook(keywords, signal, parsed.address).then(rows => {
+            if (skipExternal) return;
+            const external = search(keywords, signal).catch(() => null);
+            void Promise.all([first, external]).then(([localRows, rows]) => {
                 if (signal.aborted) return;
-                if (!rows.length) return suggestExternal();
-                window.clearTimeout(timer.current);
-                setCurrent(-1);
-                setBook(rows);
-                if (!skipExternal && !started) setMatches([{address:'Search more addresses', more:suggestExternal}]);
-            }).catch(suggestExternal);
+                setMatches((rows || []).slice(0, externalLimit));
+                if (!localRows.length && !rows?.length) {
+                    setSuggestionNotice(rows
+                        ? 'No suggestions found. You can still enter your Eircode below.'
+                        : 'Address suggestions are unavailable. Enter your Eircode below or choose Collection.');
+                }
+            });
         }, 170);
     }
 
@@ -289,7 +398,11 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
             // 点外部联想时仅用该候选自身的街址和邮编查询本站，避免旧门牌或邮编串入新地址。
             // 已按指定邮编核验过后再选楼栋、单元时，直接跟随签名链接。
             const selected = item && !expectedCode ? savedAddress(item.address, '') : undefined;
-            if (selected?.savedCodes?.length) throw new Error('Different Eircode');
+            // Only a code in the current search text can constrain an initial choice.
+            const typedCode = selected && inlineCode ? code : '';
+            if (selected?.savedCodes?.length || (typedCode && selected?.eircode && selected.eircode !== typedCode)) {
+                throw new Error('Different Eircode');
+            }
             const candidate = selected && validCode(selected.eircode) ? assessAddress(selected, zones) : undefined;
             const direct = candidate?.hasStreet || candidate?.localityOnly ? selected : undefined;
             if (!item || direct) {
@@ -342,35 +455,53 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 }
             }
             if (!item.link) throw new Error('Missing link');
-            const lookupCode = selected?.eircode || expectedCode;
+            const lookupCode = selected?.eircode || typedCode || expectedCode;
             // 初选的完整邮编也约束后续楼栋/单元选择。明显冲突的候选不请求付费详情。
             if (lookupCode && !suggestionMatchesCode(item.address, lookupCode)) throw new Error('Different Eircode');
-            const {result, proof} = await deliveryRequest({
-                action: 'lookup', link: item.link, address, code: lookupCode
-            }, signal);
-            if (signal.aborted) return;
-            // 部分建议会先细分到楼栋或单元。遇到下一级选项时继续选择，直到返回完整详情。
-            if (result.type !== 'lookup') {
-                const rows = suggestions(result);
-                if (!rows.length) throw new Error('Empty address');
-                if (lookupCode) {
-                    setSearchedCode(lookupCode);
-                    setCodeChoices(rows);
-                } else {
-                    setMatches(rows);
-                    input.current?.focus();
-                    setOpen(true);
+            const key = choiceKey(item);
+            const previous = key && checkedChoices.current.get(key);
+            // The server signs the final line, including any independently supplied unit.
+            // A different Eircode or unit can never inherit a previous proof.
+            let cached: CheckedChoice | undefined;
+            if (previous && (!lookupCode || lookupCode === previous.found.eircode) &&
+                reconcileUnit(address, previous.found).address === previous.destination) {
+                cached = previous;
+            }
+            if (!cached) {
+                const {result, proof} = await deliveryRequest({
+                    action: 'lookup', link: item.link, address, code: lookupCode
+                }, signal);
+                if (signal.aborted) return;
+                // 部分建议会先细分到楼栋或单元。遇到下一级选项时继续选择，直到返回完整详情。
+                if (result.type !== 'lookup') {
+                    const rows = suggestions(result);
+                    if (!rows.length) throw new Error('Empty address');
+                    if (lookupCode) {
+                        setSearchedCode(lookupCode);
+                        setCodeChoices(rows);
+                    } else {
+                        setMatches(rows);
+                        input.current?.focus();
+                        setOpen(true);
+                    }
+                    return;
                 }
-                return;
+                const found = fromLookup(result.address);
+                // 服务商只给地址、未给邮编时继续拦截，避免司机根据不完整信息导航。
+                if (!found.eircode) {
+                    throw new Error('Missing Eircode');
+                }
+                // 建议标题、详情和手填邮编分开核对，防止模糊查询返回其他住户的地址。
+                if ((lookupCode && found.eircode !== lookupCode) || !suggestionMatchesCode(item.address, found.eircode)) {
+                    throw new Error('Different Eircode');
+                }
+                if (!proof?.trim()) throw new Error('Incomplete verification');
+                cached = {found, proof, destination: reconcileUnit(address, found).address};
+                if (key && (!lookupCode || lookupCode === found.eircode)) {
+                    checkedChoices.current.set(key, cached);
+                }
             }
-            const found = fromLookup(result.address);
-            // 服务商只给地址、未给邮编时继续拦截，避免司机根据不完整信息导航。
-            if (!found.eircode) {
-                throw new Error('Missing Eircode');
-            }
-            // 建议标题、详情和手填邮编分开核对，防止模糊查询返回其他住户的地址。
-            if (!suggestionMatchesCode(item.address, found.eircode)) throw new Error('Different Eircode');
-            if (!proof?.trim()) throw new Error('Incomplete verification');
+            const {found, proof} = cached;
             const next = {...reconcileUnit(address, found), proof};
             if (direct && needsAddressReview(direct.address, direct.eircode, found)) {
                 setSelectedLabel(direct.address);
@@ -420,7 +551,6 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
     const selectedArea = result && assessAddress(result, zones);
     return (
         <div className="nb-delivery-fields">
-            <Label htmlFor={queryId}>{label}</Label>
             {checking && <p className="nb-saved-check" role="status">
                 {draft.saved ? 'Checking your saved address…' : 'Looking up your address…'}
             </p>}
@@ -435,8 +565,25 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                 </p>
             )}
             {needsCheck && message && message !== outsideNotice && <p className="nb-address-warning" role="alert">We couldn’t verify your address. Check your house number and Eircode, then try again.</p>}
-            <form className="relative" role="search" aria-label="Find a delivery address" autoComplete="off"
+            <form className="relative nb-query-box" role="search" aria-label="Find a delivery address" autoComplete="off"
+                  onBlur={event => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) {
+                          setOpen(false);
+                          setCurrent(-1);
+                          setShowBack(false);
+                      }
+                  }}
                   onSubmit={event => event.preventDefault()}>
+                <div className="nb-option-caption">
+                    <Label htmlFor={queryId}>{label}</Label>
+                    {expanded && matches.length > 0 && (book.length > 0 && scrollable ?
+                        <button id="nb-address-jump" type="button" aria-controls="nb-address-list"
+                                className={showBack ? 'nb-to-book' : 'nb-to-auto'}
+                                onMouseDown={event => event.preventDefault()} onClick={jumpToGroup}>
+                            <span>{showBack ? 'Address book · ' + book.length + ' ↑' : 'Autoaddress · ' + matches.length + ' ↓'}</span>
+                        </button> :
+                        <span className="nb-auto-count">Autoaddress · {matches.length}</span>)}
+                </div>
                 <Input id={queryId} data-nb-query="" ref={input} type="search" className="h-11" role="combobox"
                        autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"
                        placeholder="Search by street or Eircode" value={draft.address}
@@ -445,9 +592,8 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                        aria-activedescendant={expanded && current >= 0 ? 'nb-address-' + current : undefined}
                        onChange={event => change(event.target.value)}
                        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-                       onBlur={() => {setOpen(false); setCurrent(-1);}}
                        onKeyDown={event => {
-                           if (event.key === 'Escape') { event.preventDefault(); setOpen(false); setCurrent(-1); return; }
+                            if (event.key === 'Escape') { event.preventDefault(); setOpen(false); setCurrent(-1); setShowBack(false); return; }
                            if (!options.length || event.nativeEvent.isComposing) return;
                            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                                event.preventDefault();
@@ -459,18 +605,20 @@ export default function AutoAddressInput({label, draft, assessment, zones, onCha
                                void resolve(options[current]);
                            }
                        }}/>
-                {expanded && <div role="listbox" id="nb-address-list" aria-label="Address suggestions"
-                    className="absolute top-full bg-white mt-1 shadow-sm rounded-sm left-0 w-full z-10 overflow-hidden">
+                {expanded && <div ref={list} role="listbox" id="nb-address-list" aria-label="Address suggestions"
+                                  onScroll={event => {
+                                      const node = event.currentTarget;
+                                      const first = node.children[book.length] as HTMLElement | undefined;
+                                      const target = first && Math.min(first.offsetTop, node.scrollHeight - node.clientHeight);
+                                      setShowBack(!!target && node.scrollTop >= target - 1);
+                                  }}
+                                  className="absolute top-full bg-white mt-1 shadow-sm rounded-sm left-0 w-full z-10 overflow-hidden">
                     {options.map((item, index) => (
                         <div key={index + ':' + item.address} role="option" aria-selected={index === current}
                              id={'nb-address-' + index} className="cursor-pointer aria-selected:bg-amber-100"
                              onMouseDown={event => event.preventDefault()}
                              onClick={() => void resolve(item)}>
-                            <span className={item.savedRecord ? 'nb-source-book' : 'nb-source-auto'}>
-                                {item.savedRecord ? 'Address book' : 'Autoaddress'}
-                            </span>
-                            <span>{item.address}</span>
-                            {item.eircode && <b className="nb-result-code">{item.eircode}</b>}
+                            <OptionText item={item}/>
                         </div>
                     ))}
                 </div>}
