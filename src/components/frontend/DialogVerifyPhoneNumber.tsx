@@ -18,7 +18,7 @@ function failureMessage(action: Action, reason: unknown) {
     if (action === 'send') return 'We couldn’t send a code. Check your phone number and try again.';
     if (status === 'FAIL' || Number(status) === 422 || Number(code) === 422 ||
         (typeof message === 'string' && /incorrect|invalid code|expired/i.test(message))) {
-        return 'That code didn’t work. Check the latest text message and try again.';
+        return 'That code didn’t work. Check the latest message and try again. ';
     }
     return 'We couldn’t verify your phone right now. Please try again.';
 }
@@ -64,7 +64,7 @@ export default function DialogVerifyPhoneNumber({iddCode, phoneNumber, onSuccess
         }
         // 验证码按六位数字字符串校验，避免数字转换丢失开头的零。
         if (!sending && !/^\d{6}$/.test(vercode)) {
-            setError('Enter the six digits from your text message.');
+            setError('Enter the six digits we sent you.');
             return;
         }
         const controller = new AbortController();
@@ -77,7 +77,7 @@ export default function DialogVerifyPhoneNumber({iddCode, phoneNumber, onSuccess
             controller.abort();
             active.current = null;
             setPending(null);
-            setError(sending ? 'The request timed out. Check your texts before requesting another code.'
+            setError(sending ? 'The request timed out. Check WhatsApp and your texts before requesting another code.'
                 : 'Verification timed out. Please try again.');
         }, 20000);
         controller.signal.addEventListener('abort', () => window.clearTimeout(timer), {once: true});
@@ -132,7 +132,7 @@ export default function DialogVerifyPhoneNumber({iddCode, phoneNumber, onSuccess
                            onInteractOutside={event => event.preventDefault()}>
                 <DialogHeader>
                     <DialogTitle>Verify your phone number</DialogTitle>
-                    <DialogDescription>Tap Get code and enter the six digits we text you.</DialogDescription>
+                    <DialogDescription>Tap Get code and enter the six digits we send you.</DialogDescription>
                 </DialogHeader>
                 <div className="text-center font-bold">+{country} {number.replace(/^0/, '')}</div>
                 <ButtonGroup className="w-full">
@@ -158,7 +158,7 @@ export default function DialogVerifyPhoneNumber({iddCode, phoneNumber, onSuccess
                 <div id="phone-code-feedback" className="text-sm font-semibold">
                     {error ? <p role="alert" className="text-red-800">{error}</p> :
                         <p role="status" className="text-teal-900">
-                            {sent ? 'Code sent. Use the latest text message.' : 'Wrong number? Close this window to edit it.'}
+                            {sent ? 'Code sent. Check your texts or WhatsApp.' : 'Wrong number? Close this window to edit it.'}
                         </p>}
                 </div>
                 <Button type="button" onClick={() => request('verify')}

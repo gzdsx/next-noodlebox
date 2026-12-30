@@ -38,7 +38,7 @@ export default function SmsLoginClient() {
             setCountdown(120);
         } catch (reason) {
             setError(reason instanceof AccessTimeout
-                ? 'We couldn’t confirm delivery. Check your texts before requesting another code.'
+                ? 'We couldn’t confirm delivery. Check WhatsApp and your texts before requesting another code. '
                 : 'We couldn’t send your code. Check your number and try again.');
         } finally {
             setLoading(null);
@@ -64,9 +64,9 @@ export default function SmsLoginClient() {
             if (result?.ok && !result.error) {
                 finish();
             } else if (result?.error === 'AccessDenied' || result?.error === 'CredentialsSignin') {
-                setError('Check your phone number and SMS code. If the code has expired, request a new one.');
+                setError('Check your phone number and code. If the code has expired, request a new one.');
             } else {
-                setError('SMS sign-in is unavailable. Please try again in a moment.');
+                setError('Phone sign-in is unavailable. Please try again in a moment.');
             }
         } catch (reason) {
             setError(reason instanceof AccessTimeout
@@ -102,7 +102,7 @@ export default function SmsLoginClient() {
                     </button>
                 </div>
             </div>
-            {countdown > 0 && !error && <p className={styles.help} role="status">Check your text messages for your code.</p>}
+            {countdown > 0 && !error && <p className={styles.help} role="status">Check your texts or WhatsApp for your code.</p>}
             <AccessError message={error}/>
             <AccessSubmit busy={loading === 'login' || opening} disabled={loading === 'send'} label="Sign in"
                           pending={opening ? 'Opening home…' : 'Signing in…'}/>

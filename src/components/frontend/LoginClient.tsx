@@ -45,7 +45,7 @@ export default function LoginClient() {
         <MemberAccess title="Sign in">
             <div className={styles.tabs} role="group" aria-label="Sign in method">
                 <button ref={smsTab} type="button" aria-pressed={!password} onClick={() => {setShowHelp(false); setPassword(false)}}>
-                    <MessageSquareText size={17} aria-hidden /> SMS code
+                    <MessageSquareText size={17} aria-hidden />Phone code
                 </button>
                 <button type="button" aria-pressed={password} onClick={() => {setShowHelp(false); setPassword(true)}}>
                     <KeyRound size={17} aria-hidden /> Password
@@ -66,7 +66,7 @@ export default function LoginClient() {
                 <strong>Email password reset is unavailable.</strong>
                 <p>Sign in with the phone number linked to your account. Your password will stay the same.</p>
                 <button type="button" onClick={chooseSms}>
-                    <MessageSquareText size={17} aria-hidden/>Use SMS code
+                    <MessageSquareText size={17} aria-hidden/>Use Phone code
                 </button>
                 <p>No linked number? <a href="mailto:benson@noodlebox.ie">Contact Noodle Box</a></p>
             </section>

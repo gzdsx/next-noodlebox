@@ -72,6 +72,7 @@ export default function ShopSettingsPage() {
                 holiday_pay_rate: data.holiday_pay_rate,
                 casher_report_password: data.casher_report_password,
                 pos_payment_methods: data.pos_payment_methods,
+                send_whatsapp: data.send_whatsapp ?? 'no',
             });
 
             if (data.float_image) {
@@ -171,6 +172,14 @@ export default function ShopSettingsPage() {
                                 tooltip={{title: t('sendOrderSmsDesc')}}
                             >
                                 <Switch/>
+                            </Form.Item>
+                            <Form.Item label={t('sendWhatsapp')} name="send_whatsapp"
+                                       tooltip={{title: t('sendWhatsappDesc')}}>
+                                <Select options={[
+                                    {value: 'no', label: t('whatsappOff')},
+                                    {value: 'test', label: t('whatsappTest')},
+                                    {value: 'yes', label: t('whatsappOn')},
+                                ]}/>
                             </Form.Item>
                             <Form.Item label={t('orderSmsContent')} name="order_message_content">
                                 <Input.TextArea rows={3} placeholder={t('orderSmsContentPlaceholder')}/>

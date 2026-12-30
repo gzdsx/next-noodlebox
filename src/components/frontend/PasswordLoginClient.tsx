@@ -30,7 +30,7 @@ export default function PasswordLoginClient() {
             if (result?.ok && !result.error) {
                 finish();
             } else if (result?.error === 'AccessDenied' || result?.error === 'CredentialsSignin') {
-                setError('Incorrect email, phone number or password. Try again or use an SMS code.');
+                setError('Incorrect email, phone number or password. Try again or use an phone code.');
             } else {
                 setError('Sign-in is unavailable. Please try again in a moment.');
             }
