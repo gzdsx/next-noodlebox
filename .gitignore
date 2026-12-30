@@ -28,6 +28,7 @@ yarn.lock
 # misc
 .DS_Store
 *.pem
+*-swap
 
 # debug
 npm-debug.log*
